@@ -1,14 +1,26 @@
 # BHP Lawyer Desk
 
-Dashboard administrasi harian Budihardjo Hardisurjo & Partners (prototipe).
+Dashboard administrasi harian Budihardjo Hardisurjo & Partners.
 
-- `index.html` — versi siap pasang di hosting (cukup unggah satu file ini).
-- `law-firm-dashboard.html` — sumber yang dipublikasikan sebagai artifact claude.ai.
+| File | Isi |
+| --- | --- |
+| `index.html` | **Versi bersih** untuk dipakai: tanpa data contoh, hanya berisi akun tim BHP. Inilah yang dideploy ke Vercel. |
+| `demo.html` | Versi demo dengan data contoh fiktif (kata sandi demo `demo123`). Tidak ikut dideploy. |
+| `law-firm-dashboard.html` | Sumber versi demo yang dipublikasikan sebagai artifact claude.ai. Tidak ikut dideploy. |
 
-Login demo: `yudha`, `budihardjo`, `tiur`, `syahdhan` (kata sandi `demo123`).
+## Login pertama (versi bersih)
 
-Catatan: ini prototipe. Login masih simulasi dan sebagian besar data tersimpan di browser masing-masing.
-Di luar claude.ai, fitur Chat, Proposal, dan riwayat Email berjalan dalam mode lokal.
+Akun yang tersedia: `budihardjo`, `felicia`, `jessica` (Managing Partner), `yudha` (Managing Associate), `tiur`, `syahdhan` (Associate).
+
+1. Ketik nama pengguna dan kata sandi baru (minimal 8 karakter), lalu klik **Masuk**.
+2. Ketik ulang kata sandi di kolom konfirmasi, lalu klik **Masuk** lagi.
+3. Kata sandi bisa diganti lewat tombol **Ganti sandi** di bawah menu. Managing Associate dapat mengatur ulang kata sandi anggota di **Kelola Pengguna**.
+
+## Keterbatasan yang perlu diketahui
+
+- Data (perkara, klien, tugas, tagihan, kata sandi) tersimpan di **browser masing-masing pengguna**, belum di server bersama. Data yang diisi satu orang tidak terlihat oleh rekan lain dan hilang bila data browser dihapus.
+- Login berjalan di browser, bukan sistem keamanan server. Jangan simpan data klien yang sangat rahasia sebelum ada backend.
+- Di luar claude.ai, Chat, Proposal, dan riwayat Email berjalan dalam mode lokal (per browser).
 
 ## Deploy ke Vercel
 

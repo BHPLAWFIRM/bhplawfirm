@@ -761,7 +761,7 @@ body{font-size:14.5px}
 'use strict';
 
 /* ============ Storage (per-browser demo data) ============ */
-const KEY = 'bhp-desk-v11', SKEY = 'bhp-session';
+const KEY = 'bhp-desk-live-v1', SKEY = 'bhp-session-live';
 const store = {
   get(k){ try { return localStorage.getItem(k); } catch(e){ return null; } },
   set(k,v){ try { localStorage.setItem(k,v); } catch(e){} },
@@ -803,228 +803,17 @@ const uid = p => p + (++seq).toString(36);
 function rng(a){ return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 
 function seed(){
-  const r = rng(20261127);
   const users = [
-    {id:'u1', category:'Managing Partner',   name:'Budihardjo Hardisurjo, B.Sc., S.H., M.H.', short:'Budihardjo Hardisurjo', username:'budihardjo', password:'demo123', role:'mp', active:true},
-    {id:'u6', category:'Managing Partner',   name:'Felicia Mei Hardisurjo, BBA., MIE.', short:'Felicia Mei Hardisurjo', username:'felicia', password:'demo123', role:'mp', active:true},
-    {id:'u7', category:'Managing Partner',   name:'Jessica Hardisurjo, BCS., MIE.', short:'Jessica Hardisurjo', username:'jessica', password:'demo123', role:'mp', active:true},
-    {id:'u2', category:'Managing Associate', name:'Yudha Sakti, S.H.', short:'Yudha Sakti', username:'yudha', password:'demo123', role:'ma', active:true},
-    {id:'u3', category:'Associate', name:'Tiur Hagabean Siregar, S.H.', short:'Tiur Hagabean Siregar', username:'tiur', password:'demo123', role:'associate', active:true},
-    {id:'u4', category:'Associate', name:'Syahdhan Dwi Rahmatulloh, S.H., CLA., CCD.', short:'Syahdhan Dwi Rahmatulloh', username:'syahdhan', password:'demo123', role:'associate', active:true},
+    {id:'u1', category:'Managing Partner',   name:'Budihardjo Hardisurjo, B.Sc., S.H., M.H.', short:'Budihardjo Hardisurjo', username:'budihardjo', role:'mp', active:true},
+    {id:'u6', category:'Managing Partner',   name:'Felicia Mei Hardisurjo, BBA., MIE.', short:'Felicia Mei Hardisurjo', username:'felicia', role:'mp', active:true},
+    {id:'u7', category:'Managing Partner',   name:'Jessica Hardisurjo, BCS., MIE.', short:'Jessica Hardisurjo', username:'jessica', role:'mp', active:true},
+    {id:'u2', category:'Managing Associate', name:'Yudha Sakti, S.H.', short:'Yudha Sakti', username:'yudha', role:'ma', active:true},
+    {id:'u3', category:'Associate', name:'Tiur Hagabean Siregar, S.H.', short:'Tiur Hagabean Siregar', username:'tiur', role:'associate', active:true},
+    {id:'u4', category:'Associate', name:'Syahdhan Dwi Rahmatulloh, S.H., CLA., CCD.', short:'Syahdhan Dwi Rahmatulloh', username:'syahdhan', role:'associate', active:true},
   ];
-  const clients = [
-    {id:'c1', email:'andi.kurniawan@nusantaralogistik.example', name:'PT Nusantara Logistik Tbk', type:'Korporasi', industry:'Logistik', pic:'Andi Kurniawan (GC)', since:'2019-03-12', engagement:'Retainer', retainer:{fee:75000000, start:D(-330), end:D(400), services:[{name:'Review & Drafting Dokumen', quota:8, unit:'dokumen'},{name:'Legal Opinion', quota:2, unit:'opini'},{name:'Konsultasi Hukum', quota:10, unit:'jam'}]}},
-    {id:'c2', email:'lia.hartono@sinarpangan.example', name:'PT Sinar Pangan Sejahtera', type:'Korporasi', industry:'Makanan & Minuman', pic:'Lia Hartono', since:'2022-07-01', engagement:'Retainer', retainer:{fee:25000000, start:D(-325), end:D(40), services:[{name:'Review & Drafting Dokumen', quota:4, unit:'dokumen'},{name:'Legal Opinion', quota:1, unit:'opini'}]}},
-    {id:'c3', email:'legal@arunikasyariah.example', name:'Bank Arunika Syariah', type:'Korporasi', industry:'Perbankan', pic:'Fajar Ramadhan (Legal Head)', since:'2018-01-20', engagement:'Retainer', retainer:{fee:120000000, start:D(-700), end:D(200), services:[{name:'Review & Drafting Dokumen', quota:12, unit:'dokumen'},{name:'Legal Opinion', quota:3, unit:'opini'},{name:'Pendampingan Rapat / Negosiasi', quota:4, unit:'kali'}]}},
-    {id:'c4', email:'maria.lestari@mail.example', name:'Ibu Maria Lestari', type:'Perorangan', industry:'Waris', pic:'Maria Lestari', since:'2026-08-04', engagement:'Case per Case'},
-    {id:'c5', email:'hadi@mitratekstil.example', name:'CV Mitra Tekstil Bandung', type:'Korporasi', industry:'Manufaktur', pic:'Hadi Susanto', since:'2024-02-15', engagement:'Case per Case'},
-    {id:'c6', email:'nadia.putri@kalandra.example', name:'PT Kalandra Digital Indonesia', type:'Korporasi', industry:'Teknologi', pic:'Nadia Putri (CFO)', since:'2026-09-10', engagement:'Case per Case'},
-  ];
-  const matters = [
-    {id:'m1', code:'LIT-2026-031', title:'Gugatan Wanprestasi Kontrak Distribusi', clientId:'c1', area:'Litigasi', caseNo:'412/Pdt.G/2026/PN Jkt.Sel', lawan:'PT Mega Distribusi Prima', lead:'u2', team:['u3','u4'], status:'Aktif', opened:D(-128)},
-    {id:'m2', code:'CORP-2026-018', title:'Due Diligence Akuisisi Saham Mayoritas', clientId:'c6', area:'Korporasi', caseNo:'', lawan:'Pemegang saham penjual: Arif Setiawan', lead:'u2', team:['u4'], status:'Aktif', opened:D(-62)},
-    {id:'m3', code:'LAB-2026-009', title:'Perselisihan PHK Karyawan Pabrik Cimahi', clientId:'c5', area:'Ketenagakerjaan', caseNo:'88/Pdt.Sus-PHI/2026/PN Bdg', lawan:'Serikat Pekerja Tekstil Cimahi', lead:'u2', team:['u3'], status:'Aktif', opened:D(-95)},
-    {id:'m4', code:'PKPU-2026-004', title:'PKPU Debitur PT Graha Beton Perkasa', clientId:'c3', area:'Kepailitan', caseNo:'57/Pdt.Sus-PKPU/2026/PN Niaga Jkt.Pst', lawan:'PT Graha Beton Perkasa', lead:'u2', team:['u4','u3'], status:'Aktif', opened:D(-48)},
-    {id:'m5', code:'HKI-2026-012', title:'Pendaftaran dan Oposisi Merek "Sinar Rasa"', clientId:'c2', area:'HKI', caseNo:'', lawan:'CV Rasa Sinar Abadi', lead:'u2', team:['u3'], status:'Menunggu', opened:D(-30)},
-    {id:'m6', code:'PER-2026-007', title:'Penetapan Ahli Waris Alm. Budi Lestari', clientId:'c4', area:'Perdata', caseNo:'1021/Pdt.P/2026/PA.JS', lawan:'', lead:'u2', team:['u3'], status:'Aktif', opened:D(-115)},
-    {id:'m7', code:'CORP-2026-011', title:'Restrukturisasi Perjanjian Kredit Sindikasi', clientId:'c3', area:'Korporasi', caseNo:'', lawan:'Sindikasi kreditur (5 bank)', lead:'u2', team:['u4'], status:'Selesai', opened:D(-210)},
-  ];
-  const tasks = [
-    ['m1','Menyusun replik atas jawaban Tergugat','u3',W(2),'Tinggi','Dikerjakan'],
-    ['m1','Kompilasi bukti surat P-1 s.d. P-24','u4',D(-1),'Tinggi','Belum Mulai'],
-    ['m2','Review dokumen perizinan di data room','u4',W(1),'Tinggi','Dikerjakan'],
-    ['m2','Draft laporan due diligence bab ketenagakerjaan','u4',W(6),'Sedang','Belum Mulai'],
-    ['m3','Analisis perhitungan pesangon 42 karyawan','u3',W(4),'Sedang','Review'],
-    ['m4','Verifikasi tagihan kreditur separatis','u4',W(3),'Tinggi','Dikerjakan'],
-    ['m4','Tanggapan atas rencana perdamaian debitur','u4',W(8),'Sedang','Belum Mulai'],
-    ['m5','Susun keberatan (oposisi) merek kelas 30','u3',W(10),'Rendah','Belum Mulai'],
-    ['m6','Lengkapi akta kematian dan KK ahli waris','u3',D(-2),'Sedang','Dikerjakan'],
-    ['m1','Riset yurisprudensi wanprestasi distribusi','u3',D(-5),'Sedang','Selesai'],
-    ['m2','Kick-off dengan tim keuangan klien','u4',D(-8),'Rendah','Selesai'],
-    ['m3','Kirim somasi kedua kepada serikat pekerja','u3',W(5),'Rendah','Belum Mulai'],
-    ['m4','Daftar piutang tetap untuk rapat kreditur','u4',TODAY,'Tinggi','Review'],
-  ].map((t,i) => ({id:'t'+(i+1), matterId:t[0], title:t[1], assignee:t[2], due:t[3], priority:t[4], status:t[5]}));
-  const events = [
-    [TODAY,'09:30','Sidang','Sidang pembuktian (bukti surat)','m1','PN Jakarta Selatan, R. Sidang 4'],
-    [W(1),'14:00','Rapat','Rapat tim PKPU Graha Beton','m4','Ruang Rapat Lt. 12'],
-    [W(3),'10:00','Sidang','Rapat kreditur kedua','m4','PN Niaga Jakarta Pusat'],
-    [W(4),'13:00','Klien','Pertemuan dengan direksi PT Kalandra','m2','Kantor klien, SCBD'],
-    [W(6),'23:59','Tenggat','Batas akhir pengajuan oposisi merek','m5','DJKI (daring)'],
-    [W(7),'09:00','Sidang','Sidang PHI, agenda jawaban','m3','PHI pada PN Bandung'],
-    [W(9),'10:30','Sidang','Sidang penetapan ahli waris','m6','Pengadilan Agama Jakarta Selatan'],
-    [W(-1),'15:00','Rapat','Weekly matter review','','Ruang Rapat Lt. 12'],
-    [W(11),'09:30','Sidang','Sidang kesimpulan','m1','PN Jakarta Selatan'],
-    [W(2),'16:00','Tenggat','Penyerahan draft laporan DD tahap 1','m2','Email ke klien'],
-    [W(13),'10:00','Klien','Konsultasi ahli waris dengan Ibu Maria','m6','Kantor, Lt. 12'],
-    [W(-6),'09:00','Sidang','Sidang mediasi','m1','PN Jakarta Selatan'],
-  ].map((e,i) => ({id:'e'+(i+1), date:e[0], time:e[1], type:e[2], title:e[3], matterId:e[4], location:e[5]}));
-
-  /* daily work plans (H-1) */
-  const dailies = [];
-  const ACT = {
-    m1:['Finalisasi daftar bukti P-1 s.d. P-24','Koordinasi dengan klien untuk dokumen asli bukti','Persiapan saksi fakta untuk sidang pembuktian','Menyusun kesimpulan sementara'],
-    m2:['Review dokumen ketenagakerjaan di data room','Menyusun bab perizinan laporan due diligence','Rapat internal tim due diligence','Menyusun daftar temuan untuk klien'],
-    m3:['Menyusun jawaban atas gugatan rekonvensi','Telaah PKB dan peraturan perusahaan','Verifikasi perhitungan pesangon'],
-    m4:['Menyiapkan tanggapan atas rencana perdamaian','Koordinasi dengan tim pengurus PKPU','Menyusun memo posisi kreditur separatis'],
-    m5:['Melengkapi bukti penggunaan merek','Menyusun draf keberatan (oposisi) merek','Korespondensi dengan konsultan HKI klien'],
-    m6:['Follow up Kartu Keluarga ke Disdukcapil','Menyiapkan daftar saksi penetapan ahli waris'],
-    '':['Review permintaan klien retainer yang masuk','Rapat mingguan tim','Menyusun ringkasan perkembangan perkara untuk partner'],
-  };
-  const upool = {u2:['m1','m2','m4',''], u3:['m1','m3','m5','m6'], u4:['m2','m4','m1','']};
-  const wds = []; { let x = CUR_WD; for (let i = 0; i < 6; i++) { wds.unshift(x); x = shiftWD(x, -1); } }
-  const mkItems = (u, date, n, planned) => { const out = [];
-    for (let k = 0; k < n; k++) { const mid = upool[u][(k + date.charCodeAt(9)) % upool[u].length]; const pool = ACT[mid];
-      const st = planned ? 'Rencana' : (r() < .8 ? 'Selesai' : 'Ditunda');
-      out.push({id:`i${u}${date}${k}`, matterId:mid, text:pool[(k + date.charCodeAt(8)) % pool.length], deadline:[date, date, shiftWD(date,1), shiftWD(shiftWD(date,1),1)][k % 4], status:st, note: st === 'Ditunda' ? 'Menunggu dokumen dari klien' : ''}); }
-    return out; };
-  for (const u of Object.keys(upool)) {
-    wds.forEach(dt => dailies.push({id:`r${u}${dt}`, userId:u, date:dt, submittedAt:`${shiftWD(dt,-1)} 17:${10 + Math.floor(r()*40)}`, items:mkItems(u, dt, 3 + (r() > .5 ? 1 : 0), dt === TODAY)}));
-  }
-  /* reports for the next working day: Yudha and Tiur already sent, Syahdhan not yet */
-  dailies.push({id:'ru2next', userId:'u2', date:NEXT_WD, submittedAt:`${TODAY} 16:05`, items:[
-    {id:'n21', matterId:'m1', text:'Review draft kesimpulan dari Tiur', deadline:NEXT_WD, status:'Rencana', note:''},
-    {id:'n22', matterId:'m2', text:'Rapat dengan direksi PT Kalandra terkait temuan due diligence', deadline:shiftWD(NEXT_WD,1), status:'Rencana', note:''},
-    {id:'n23', matterId:'', text:'Rapat mingguan tim dan pembagian tugas', deadline:NEXT_WD, status:'Rencana', note:''}]});
-  dailies.push({id:'ru3next', userId:'u3', date:NEXT_WD, submittedAt:`${TODAY} 17:20`, items:[
-    {id:'n31', matterId:'m1', text:'Menyusun replik atas jawaban Tergugat (bagian dalil wanprestasi)', deadline:W(2), status:'Rencana', note:''},
-    {id:'n32', matterId:'m6', text:'Follow up Kartu Keluarga ahli waris ke Disdukcapil', deadline:NEXT_WD, status:'Rencana', note:''},
-    {id:'n33', matterId:'m5', text:'Melengkapi bukti penggunaan merek untuk oposisi', deadline:W(6), status:'Rencana', note:''}]});
-
-  const invoices = [];
-  let iseq = 1;
-  const invNo = (d) => { const x = parse(d); return `INV/BHP/${x.getFullYear()}/${pad(x.getMonth()+1)}/${String(iseq++).padStart(4,'0')}`; };
-    const minD = (a,b) => a < b ? a : b;
-  const plan = [[185,92,64],[210,120,78,45],[160,240,88],[275,130,96],[198,310,72,54],[220,135]];
-  const cm = [['c1','m1'],['c6','m2'],['c5','m3'],['c3','m4'],['c3','m7'],['c4','m6'],['c2','m5']];
-  plan.forEach((arr, i) => {
-    const mo = i - 5;
-    arr.forEach((a, j) => {
-      const first = new Date(T0.getFullYear(), T0.getMonth()+mo, 1);
-      let paid = iso(new Date(first.getFullYear(), first.getMonth(), 6 + j*6));
-      paid = minD(paid, TODAY);
-      const issued = addDays(paid, -(16 + j*3));
-      const [c,m] = cm[(i*3+j) % cm.length];
-      const isRet = ['c1','c2','c3'].includes(c);
-      invoices.push({id:uid('i'), no:invNo(issued), clientId:c, matterId:'', issued, due:addDays(issued,30), amount:a*1e6 + Math.round(r()*9)*1e5, status:'Lunas', paidOn:paid, basis:isRet ? 'Retainer bulanan' : 'Fee perkara'});
-    });
-  });
-  [
-    ['c1','m1',D(-1),30,142500000,'Menunggu Persetujuan'],
-    ['c6','m2',TODAY,30,268000000,'Menunggu Persetujuan'],
-    ['c3','m4',D(-12),30,176000000,'Terkirim'],
-    ['c5','m3',D(-20),30,58400000,'Terkirim'],
-    ['c2','m5',D(-45),30,36750000,'Terkirim'],
-    ['c4','m6',D(-2),14,27000000,'Draft'],
-    ['c1','',D(-24),30,75000000,'Terkirim','Retainer bulanan'],
-    ['c3','',D(-3),30,120000000,'Menunggu Persetujuan','Retainer bulanan'],
-    ['c2','',D(-4),30,25000000,'Terkirim','Retainer bulanan'],
-  ].forEach(x => invoices.push({id:uid('i'), no:invNo(x[2]), clientId:x[0], matterId:x[1], issued:x[2], due:addDays(x[2],x[3]), amount:x[4], status:x[5], basis:x[6] || 'Fee perkara'}));
-  invoices.push({id:uid('i'), no:invNo(D(-33)), clientId:'c1', matterId:'', issued:D(-33), due:D(-3), amount:75000000, status:'Lunas', paidOn:D(-2), basis:'Retainer bulanan'});
-  const m7inv = {id:uid('i'), no:invNo(D(-50)), clientId:'c3', matterId:'m7', issued:D(-50), due:D(-20), amount:310000000, status:'Lunas', paidOn:D(-28), basis:'Fee perkara'}; invoices.push(m7inv);
-  const invOf = (c, amt) => invoices.find(i => i.clientId === c && i.amount === amt && i.basis === 'Fee perkara');
-  const FEE = {
-    m1:{total:475000000, scheme:'Bertahap', success:'3% dari nilai gugatan yang dikabulkan dan dibayar', terms:[['Uang muka, saat penandatanganan surat kuasa',30,'',invOf('c1',142500000)],['Setelah tahap pembuktian selesai',35,W(15)],['Setelah putusan Pengadilan Negeri',35,'']]},
-    m2:{total:536000000, scheme:'Bertahap', terms:[['Kick-off due diligence',50,'',invOf('c6',268000000)],['Penyerahan laporan due diligence final',50,W(20)]]},
-    m3:{total:58400000, scheme:'Sekaligus', terms:[['Pembayaran penuh',100,'',invOf('c5',58400000)]]},
-    m4:{total:440000000, scheme:'Bertahap', terms:[['Uang muka',40,'',invOf('c3',176000000)],['Setelah rapat kreditur kedua',30,W(5)],['Setelah homologasi perdamaian',30,'']]},
-    m5:{total:36750000, scheme:'Sekaligus', terms:[['Pembayaran penuh',100,'',invOf('c2',36750000)]]},
-    m6:{total:54000000, scheme:'Bertahap', terms:[['Uang muka',50,'',invOf('c4',27000000)],['Setelah penetapan ahli waris',50,'']]},
-    m7:{total:310000000, scheme:'Sekaligus', terms:[['Pembayaran penuh',100,'',m7inv]]},
-  };
-  matters.forEach(m => { const f = FEE[m.id]; if (!f) { m.fee = null; return; }
-    m.fee = {total:f.total, scheme:f.scheme, success:f.success || '', terms:f.terms.map((t,k) => ({id:m.id + 'f' + k, name:t[0], pct:t[1], amount:Math.round(f.total * t[1] / 100), date:t[2] || ''}))};
-    f.terms.forEach((t,k) => { if (t[3]) t[3].termId = m.id + 'f' + k; }); });
-
-  const documents = [
-    ['Gugatan_Wanprestasi_PT_NL.pdf','Gugatan','m1','u2',-110,3],
-    ['Jawaban_Tergugat.pdf','Jawaban','m1','u3',-30,1],
-    ['Daftar_Bukti_P1-P24.xlsx','Bukti','m1','u4',-1,2],
-    ['Laporan_DD_Tahap1_Draft.docx','Memo Hukum','m2','u4',-1,4],
-    ['SPA_Kalandra_markup.docx','Kontrak','m2','u2',-6,2],
-    ['Surat_Kuasa_Khusus_PHI.pdf','Surat Kuasa','m3','u3',-60,1],
-    ['Somasi_I_Serikat_Pekerja.pdf','Somasi','m3','u3',-21,1],
-    ['Daftar_Tagihan_Kreditur.xlsx','Bukti','m4','u4',-2,5],
-    ['LO_Merek_Sinar_Rasa.pdf','Legal Opinion','m5','u3',-12,1],
-    ['Permohonan_Penetapan_Ahli_Waris.pdf','Permohonan','m6','u3',-25,2],
-  ].map((d,i) => ({id:'d'+(i+1), name:d[0], type:d[1], matterId:d[2], by:d[3], date:D(d[4]), version:d[5]}));
-
-  /* PIC & progress tracking */
-  const PIC = {m1:['u3',['u4']], m2:['u4',['u2']], m3:['u3',['u2']], m4:['u4',['u3']], m5:['u3',[]], m6:['u3',[]], m7:['u4',['u2']]};
-  const UPD = {
-    m1:[[D(-60),'Mediasi','Mediasi di PN Jakarta Selatan dinyatakan tidak berhasil. Mediator menyerahkan laporan kepada majelis hakim.','Susun replik atas jawaban Tergugat',D(-40),'u3'],
-        [D(-21),'Jawab-menjawab','Replik diserahkan melalui e-court. Tergugat telah mengajukan duplik pada sidang berikutnya.','Kompilasi bukti surat P-1 s.d. P-24',D(-3),'u3'],
-        [D(-2),'Pembuktian','Pemeteraian (nazegelen) bukti surat di kantor pos selesai untuk 18 dari 24 bukti. Sisa 6 bukti menunggu dokumen asli dari klien.','Hadiri sidang pembuktian surat dan serahkan bukti P-1 s.d. P-24',TODAY,'u3']],
-    m2:[[D(-50),'Kick-off','Kick-off meeting dengan tim keuangan dan legal PT Kalandra. Daftar permintaan dokumen (DRL) dikirim ke klien.','Mulai review dokumen di data room',D(-40),'u4'],
-        [D(-20),'Review data room','Review 64 dari 110 dokumen. Temuan awal: 3 izin usaha perlu pembaruan di OSS RBA.','Selesaikan review perizinan dan ketenagakerjaan',W(1),'u4'],
-        [D(-1),'Penyusunan laporan','Draft laporan due diligence tahap 1 (v4) selesai untuk bab korporasi dan perizinan.','Serahkan draft laporan DD tahap 1 kepada klien',W(2),'u4']],
-    m3:[[D(-45),'Bipartit','Perundingan bipartit kedua tidak mencapai kesepakatan. Risalah perundingan ditandatangani para pihak.','Daftarkan gugatan ke PHI Bandung',D(-32),'u3'],
-        [D(-30),'Pendaftaran gugatan','Gugatan terdaftar dengan No. 88/Pdt.Sus-PHI/2026/PN Bdg.','Hitung ulang hak pesangon seluruh pekerja',D(-6),'u3'],
-        [D(-5),'Persiapan sidang','Analisis pesangon 42 karyawan selesai dan sedang direview Managing Associate.','Hadiri sidang PHI dengan agenda jawaban',W(7),'u3']],
-    m4:[[D(-40),'Pendaftaran tagihan','Tagihan Bank Arunika Syariah sebagai kreditur separatis didaftarkan kepada tim pengurus.','Hadiri rapat kreditur pertama',D(-18),'u4'],
-        [D(-18),'Rapat kreditur I','Rapat kreditur pertama. Debitur menyampaikan proposal perdamaian awal dengan masa tenggang 24 bulan.','Telaah proposal perdamaian debitur',D(-6),'u4'],
-        [D(-2),'Verifikasi tagihan','Rapat pencocokan piutang: tagihan klien diakui Rp 48,2 miliar sebagai kreditur separatis.','Hadiri rapat kreditur kedua dan sampaikan tanggapan atas rencana perdamaian',W(3),'u3']],
-    m5:[[D(-25),'Penelusuran merek','Penelusuran di PDKI menemukan merek serupa "Rasa Sinar" kelas 30 milik CV Rasa Sinar Abadi.','Susun legal opinion peluang oposisi',D(-14),'u3'],
-        [D(-12),'Legal opinion','Legal opinion disampaikan. Klien setuju mengajukan keberatan (oposisi) dan sedang melengkapi bukti penggunaan merek.','Ajukan keberatan (oposisi) ke DJKI sebelum batas waktu',W(6),'u3']],
-    m6:[[D(-90),'Pendaftaran permohonan','Permohonan penetapan ahli waris didaftarkan di Pengadilan Agama Jakarta Selatan.','Kumpulkan dokumen kependudukan ahli waris',D(-30),'u3'],
-        [D(-20),'Pengumpulan dokumen','Akta kematian sudah diterima. Kartu Keluarga dua ahli waris masih menunggu dari Disdukcapil.','Lengkapi KK ahli waris dan serahkan ke panitera',D(-2),'u3'],
-        [D(-3),'On hold','Penanganan ditunda: klien (ahli waris) sedang di luar negeri dan Kartu Keluarga masih diproses Disdukcapil.','Tinjau kembali dan lanjutkan penanganan',W(12),'u2']],
-    m7:[[D(-60),'Negosiasi','Negosiasi amandemen dengan agen fasilitas dan 5 bank peserta sindikasi.','Finalisasi draft amandemen',D(-40),'u4'],
-        [D(-35),'Selesai','Amandemen perjanjian kredit sindikasi ditandatangani seluruh pihak. Berkas diarsipkan.','',null,'u4']],
-  };
-  { const m6 = matters.find(m => m.id === 'm6'); m6.status = 'On Hold';
-    m6.hold = {reason:'Klien (ahli waris) sedang berada di luar negeri dan Kartu Keluarga dua ahli waris masih diproses Disdukcapil.', since:D(-3), until:W(12), by:'u2'}; }
-  matters.forEach(m => { const [pm, ps] = PIC[m.id]; m.picMain = pm; m.picSupport = ps; m.team = [...new Set([pm, ...ps, ...m.team])];
-    m.updates = (UPD[m.id] || []).map((u,i) => ({id:m.id + 'p' + i, date:u[0], status:u[1], desc:u[2], next:u[3] || '', nextDate:u[4] || '', by:u[5]})); });
-
-  const apprBy = {m1:'u1', m2:'u6', m3:'u1', m4:'u1', m5:'u7', m6:'u6', m7:'u1'};
-  matters.forEach(m => { m.picApprovedBy = apprBy[m.id]; m.picApprovedAt = addDays(m.opened, 1); });
-  matters.find(m => m.id === 'm4').picApprovedAt = D(-19);
-  const picProposals = [
-    {id:'q1', matterId:'m5', picMain:'u3', picSupport:['u4'], note:'Batas waktu oposisi merek di DJKI makin dekat. Syahdhan diusulkan mendampingi untuk menyiapkan bukti penggunaan merek.', by:'u2', date:D(-1), status:'Menunggu Persetujuan'},
-    {id:'q2', matterId:'m2', picMain:'u4', picSupport:['u2','u3'], note:'Tiur diusulkan membantu review dokumen ketenagakerjaan di data room agar laporan DD tahap 1 selesai tepat waktu.', by:'u2', date:TODAY, status:'Menunggu Persetujuan'},
-    {id:'q3', matterId:'m4', picMain:'u4', picSupport:['u3'], note:'Penyesuaian setelah perubahan susunan tim associate.', by:'u2', date:D(-20), status:'Disetujui', decidedBy:'u1', decidedAt:D(-19), reason:''},
-    {id:'q4', matterId:'m3', picMain:'u3', picSupport:['u4'], note:'Tambahan pendamping untuk persiapan sidang PHI.', by:'u2', date:D(-11), status:'Ditolak', decidedBy:'u6', decidedAt:D(-10), reason:'Syahdhan sedang fokus pada PKPU Graha Beton. Cukup didampingi Managing Associate.'},
-  ];
-
-  /* retainer service usage */
-  const usage = [];
-  const cy = T0.getFullYear(), cmo = T0.getMonth();
-  const mDay = k => iso(new Date(cy, cmo, Math.min(k, T0.getDate())));
-  const pDay = k => iso(new Date(cy, cmo - 1, k));
-  const who = ['u3','u4','u2'];
-  const U = (c, svc, date, title, mid, qty) => usage.push({id:'s' + (usage.length+1), clientId:c, service:svc, date, title, matterId:mid || '', qty:qty || 1, by:who[usage.length % 4]});
-  const RD = 'Review & Drafting Dokumen', LO = 'Legal Opinion';
-  ['Review perjanjian distribusi wilayah Sumatra','Drafting addendum sewa gudang Cikarang','Review kontrak pengadaan armada truk','Drafting surat peringatan kepada distributor','Review NDA dengan calon mitra logistik'].forEach((t,i) => U('c1', RD, mDay(3 + i*4), t));
-  U('c1', LO, mDay(12), 'LO atas klausul force majeure kontrak distribusi');
-  U('c1', 'Konsultasi Hukum', mDay(5), 'Konsultasi kebijakan PHK sopir kontrak', '', 2);
-  U('c1', 'Konsultasi Hukum', mDay(14), 'Konsultasi perizinan gudang berikat', '', 3);
-  U('c1', 'Konsultasi Hukum', mDay(24), 'Konsultasi perpajakan atas kontrak sewa', '', 1);
-  ['Review perjanjian lisensi merek','Drafting perjanjian distributor Jawa Timur','Review kontrak co-packing','Drafting somasi pelanggaran merek'].forEach((t,i) => U('c2', RD, mDay(4 + i*5), t));
-  U('c2', LO, mDay(15), 'LO atas peluang oposisi merek "Rasa Sinar"', 'm5');
-  const c3rd = ['Review akad pembiayaan murabahah','Drafting akta perubahan jaminan fidusia','Review perjanjian kerja sama bancassurance','Drafting surat kuasa khusus penagihan','Review SOP restrukturisasi pembiayaan'];
-  for (let i = 0; i < 13; i++) U('c3', RD, mDay(2 + i*2), `${c3rd[i % 5]} (berkas ${i+1})`);
-  U('c3', LO, mDay(8), 'LO atas eksekusi hak tanggungan debitur macet');
-  U('c3', LO, mDay(19), 'LO kepatuhan fatwa DSN-MUI untuk pembiayaan sindikasi');
-  U('c3', 'Pendampingan Rapat / Negosiasi', mDay(9), 'Pendampingan rapat kreditur PKPU Graha Beton', 'm4');
-  U('c3', 'Pendampingan Rapat / Negosiasi', mDay(25), 'Pendampingan rapat pencocokan piutang', 'm4');
-  ['Review perjanjian sewa kantor cabang','Drafting kebijakan anti-gratifikasi','Review kontrak jasa keamanan'].forEach((t,i) => U('c1', RD, pDay(6 + i*7), t));
-  U('c1', LO, pDay(18), 'LO atas tanggung jawab pengangkut terhadap barang rusak');
-  ['Review kontrak pemasok bahan baku','Drafting perjanjian kerahasiaan karyawan'].forEach((t,i) => U('c2', RD, pDay(8 + i*9), t));
-  for (let i = 0; i < 10; i++) U('c3', RD, pDay(2 + i*2), `${c3rd[i % 5]} (berkas ${i+1})`);
-  U('c3', LO, pDay(20), 'LO atas restrukturisasi pembiayaan UMKM');
-
-  const now = Date.now();
-  const log = [
-    {t:now-38*6e4, who:'u4', text:'mengunggah Daftar_Bukti_P1-P24.xlsx (versi 2)'},
-    {t:now-2.5*36e5, who:'u3', text:'mengajukan review: Analisis perhitungan pesangon 42 karyawan'},
-    {t:now-5*36e5, who:'u4', text:'memperbarui Laporan_DD_Tahap1_Draft.docx (versi 4)'},
-    {t:now-26*36e5, who:'u1', text:'menyetujui tagihan untuk Bank Arunika Syariah'},
-    {t:now-30*36e5, who:'u2', text:'mengubah kategori PT Sinar Pangan Sejahtera menjadi Retainer'},
-    {t:now-50*36e5, who:'u2', text:'membuka perkara Pendaftaran dan Oposisi Merek "Sinar Rasa"'},
-  ];
-  return {v:1, users, clients, matters, tasks, events, dailies, invoices, documents, log, usage, picProposals, invSeq: iseq};
+  return {v:1, users, clients:[], matters:[], tasks:[], events:[], dailies:[], invoices:[], documents:[], log:[], usage:[], picProposals:[], invSeq:1};
 }
-
+const pwHash = async (username, pw) => { const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('bhp-lawyer-desk:' + username.toLowerCase() + ':' + pw)); return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join(''); };
 function load(){
   const raw = store.get(KEY);
   if (raw) { try { const s = JSON.parse(raw); if (s && s.v === 1) return s; } catch(e){} }
@@ -1186,7 +975,7 @@ function hbars(rows, fmt){
 }
 
 /* ============ UI state ============ */
-const ui = {view:'dashboard', mFilter:'Aktif', mQuery:'', taskWho:'all', dTab:'mine', dDate:NEXT_WD, invFilter:'Semua', taskStatus:'Terbuka', taskQ:'', navMore:false, dashMore:false, propSel:[], propFilter:'Semua', propQ:'', chatCh:'umum', chatOpen:false, chatDraft:'', chatUrl:'', chatLink:false, wk:weekStart, bTab:'inv', tFilter:'Semua', tStatus:'Berjalan', tQuery:'', qMonth:TODAY.slice(0,7), qClient:'all', invCat:'Semua', cFilter:'Semua', docMatter:'all', calMonth:null, calSel:TODAY, navOpen:false, loginErr:'', loginUser:''};
+const ui = {view:'dashboard', mFilter:'Aktif', mQuery:'', taskWho:'all', dTab:'mine', dDate:NEXT_WD, invFilter:'Semua', setPw:false, taskStatus:'Terbuka', taskQ:'', navMore:false, dashMore:false, propSel:[], propFilter:'Semua', propQ:'', chatCh:'umum', chatOpen:false, chatDraft:'', chatUrl:'', chatLink:false, wk:weekStart, bTab:'inv', tFilter:'Semua', tStatus:'Berjalan', tQuery:'', qMonth:TODAY.slice(0,7), qClient:'all', invCat:'Semua', cFilter:'Semua', docMatter:'all', calMonth:null, calSel:TODAY, navOpen:false, loginErr:'', loginUser:''};
 
 const PAGE_DESC = {
   dashboard:'Ringkasan pekerjaan dan hal yang perlu perhatian hari ini',
@@ -1240,7 +1029,6 @@ const NAV = [
 const PENTA = `<svg viewBox="0 0 48 46" aria-hidden="true"><polygon points="24,2 46,18 37.5,44 10.5,44 2,18" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><polygon points="24,9 39.4,20.2 33.5,38.4 14.5,38.4 8.6,20.2" fill="none" stroke="currentColor" stroke-width=".6"/></svg>`;
 function renderLogin(){
   const order = {ma:0, mp:1, associate:2};
-  const demo = S.users.filter(u => ['u2','u1','u3'].includes(u.id)).sort((a,b) => order[a.role] - order[b.role]);
   return `<div class="lg">
     <span class="lg-dots d1" aria-hidden="true"></span><span class="lg-dots d2" aria-hidden="true"></span><span class="lg-penta" aria-hidden="true">${PENTA}</span>
     <span class="lg-arcs" aria-hidden="true"></span><span class="lg-slash" aria-hidden="true"><i></i><i></i><i></i></span><span class="lg-spark s1" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 0c.8 6.2 5 10.6 12 12-7 1.4-11.2 5.8-12 12-.8-6.2-5-10.6-12-12 7-1.4 11.2-5.8 12-12z" fill="currentColor"/></svg></span><span class="lg-spark s2" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 0c.8 6.2 5 10.6 12 12-7 1.4-11.2 5.8-12 12-.8-6.2-5-10.6-12-12 7-1.4 11.2-5.8 12-12z" fill="currentColor"/></svg></span><span class="lg-spark s3" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 0c.8 6.2 5 10.6 12 12-7 1.4-11.2 5.8-12 12-.8-6.2-5-10.6-12-12 7-1.4 11.2-5.8 12-12z" fill="currentColor"/></svg></span><span class="lg-spark s4" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 0c.8 6.2 5 10.6 12 12-7 1.4-11.2 5.8-12 12-.8-6.2-5-10.6-12-12 7-1.4 11.2-5.8 12-12z" fill="currentColor"/></svg></span>
@@ -1259,16 +1047,14 @@ function renderLogin(){
       <div class="lg-card-wrap"><span class="lg-orb o1" aria-hidden="true"></span><span class="lg-orb o2" aria-hidden="true"></span><span class="lg-badge"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 0c.8 6.2 5 10.6 12 12-7 1.4-11.2 5.8-12 12-.8-6.2-5-10.6-12-12 7-1.4 11.2-5.8 12-12z" fill="currentColor"/></svg>Lawyer Desk</span>
       <form class="lg-card" data-form="login" autocomplete="off">
         <div><h1>Selamat datang kembali</h1><p class="sub" style="margin-top:4px">Masuk untuk melanjutkan pekerjaan Anda hari ini.</p></div>
-        <div class="field"><label for="lg-user">Nama pengguna</label><div class="inp">${ic('users')}<input id="lg-user" name="username" required value="${esc(ui.loginUser)}" placeholder="mis. yudha" autocapitalize="none" spellcheck="false"></div></div>
+        <div class="field"><label for="lg-user">Nama pengguna</label><div class="inp">${ic('users')}<input id="lg-user" name="username" required value="${esc(ui.loginUser)}" placeholder="Nama pengguna Anda" autocapitalize="none" spellcheck="false"></div></div>
         <div class="field"><label for="lg-pass">Kata sandi</label><div class="inp">${ic('shield')}<input id="lg-pass" name="password" type="password" required placeholder="Masukkan kata sandi"><button type="button" class="eye" data-act="togglePw" aria-label="Tampilkan kata sandi">${ic('eye')}</button></div></div>
+        ${ui.setPw ? `<div class="field"><label for="lg-pass2">Ulangi kata sandi baru</label><div class="inp">${ic('shield')}<input id="lg-pass2" name="password2" type="password" required minlength="8" placeholder="Ketik ulang kata sandi"></div></div><div class="note">Ini login pertama untuk <b>${esc(ui.loginUser)}</b>. Buat kata sandi minimal 8 karakter, lalu klik Masuk.</div>` : ''}
         ${ui.loginErr ? `<div class="err" role="alert">${esc(ui.loginErr)}</div>` : ''}
         <button class="btn primary block lg-submit" type="submit">Masuk ke dashboard ${ic('right')}</button>
-        <div class="lg-div">Atau coba akun demo</div>
-        <div class="lg-demo">${demo.map(u => `<button type="button" class="lg-acc" data-act="fill" data-u="${u.username}">${av(u.id)}<span class="meta"><b>${esc(ROLE[u.role])}</b><span>${esc(u.short)}</span></span></button>`).join('')}</div>
-        <p class="lg-hint">Pilih salah satu akun, kata sandi terisi otomatis.</p>
       </form></div>
     </main>
-    <p class="lg-foot"><b style="font-weight:600;color:var(--fg)">© ${T0.getFullYear()} Budihardjo Hardisurjo &amp; Partners</b> · Advancing Growth with Excellence<br><span style="font-size:11px">Versi demo: data bersifat fiktif dan tersimpan di browser Anda.</span></p>
+    <p class="lg-foot"><b style="font-weight:600;color:var(--fg)">© ${T0.getFullYear()} Budihardjo Hardisurjo &amp; Partners</b> · Advancing Growth with Excellence</p>
   </div>`;
 }
 
@@ -1296,7 +1082,7 @@ function renderApp(){
       <nav class="nav">${nav}</nav>
       <div class="side-foot">
         <div class="me"><span class="av">${initials(me)}</span><div><div class="me-n">${esc(me.short)}</div><div class="me-r">${esc(catOf(me))}</div></div></div>
-        <div class="side-actions"><button data-act="reset" title="Kembalikan data contoh">${ic('refresh')}Reset demo</button><button data-act="logout">${ic('logout')}Keluar</button></div>
+        <div class="side-actions"><button data-act="pwForm">${ic('shield')}Ganti sandi</button><button data-act="logout">${ic('logout')}Keluar</button></div>
       </div>
     </aside>
     <div class="scrim" data-act="closeNav"></div>
@@ -1338,6 +1124,7 @@ function activity(){
   return `<div class="list act-log">${S.log.slice(0,8).map(l => `<div class="li">${av(l.who)}<div class="li-main"><div style="font-size:13.5px"><b>${esc(user(l.who)?.short || '')}</b> ${esc(l.text)}</div></div><span class="t">${rel(l.t)}</span></div>`).join('')}</div>`;
 }
 function hello(sub){
+  if (!S.matters.length) sub = me.role === 'associate' ? 'Belum ada perkara yang ditugaskan kepada Anda. Perkara akan muncul di sini setelah Managing Associate menetapkan Anda sebagai PIC.' : me.role === 'ma' ? 'Dashboard masih kosong. Mulai dengan menambahkan klien, lalu buka perkara pertama dan usulkan PIC-nya.' : 'Dashboard masih kosong. Data akan muncul setelah Managing Associate menambahkan klien dan perkara.';
   const h = new Date().getHours(); const g = h < 11 ? 'Selamat pagi' : h < 15 ? 'Selamat siang' : h < 19 ? 'Selamat sore' : 'Selamat malam';
   const Q = {
     ma:[['plus','Tugas baru','newTask',{}],['receipt','Buat tagihan','newInvoice',{}],['pulse','Tracking perkara','go',{v:'tracking'}],['download','Laporan mingguan','go',{v:'weekly'}]],
@@ -1362,6 +1149,8 @@ function todos(){
     const stale = myMatters().filter(m => m.status !== 'Selesai' && !HOLD(m) && canUpdate(m)).filter(m => { const l = latest(m); return !l || -daysFrom(l.date) > 14; });
     if (stale.length) add('warn','pulse', `${stale.length} perkara perlu update tracking`, 'Belum diperbarui lebih dari 14 hari', 'go', {v:'tracking'}, 'Update');
   }
+  if (me.role === 'ma' && !S.clients.length) add('info','building','Tambahkan klien pertama','Klien dibutuhkan sebelum membuka perkara dan membuat tagihan','go',{v:'clients'},'Buka Klien');
+  if (me.role === 'ma' && S.clients.length && !S.matters.length) add('info','briefcase','Buka perkara pertama','Lalu usulkan PIC Utama dan Pendamping','go',{v:'matters'},'Buka Perkara');
   if (me.role === 'ma') {
     const rv = S.tasks.filter(t => t.status === 'Review').length; if (rv) add('warn','stamp', `${rv} tugas menunggu review Anda`, 'Setujui atau kembalikan ke associate', 'go', {v:'approvals'}, 'Tinjau');
     const late = S.tasks.filter(t => t.status !== 'Selesai' && daysFrom(t.due) < 0).length; if (late) add('bad','check', `${late} tugas tim lewat tenggat`, 'Periksa dan atur ulang jadwalnya', 'go', {v:'tasks'}, 'Lihat tugas');
@@ -2702,6 +2491,7 @@ const DOC_TYPES = ['Gugatan','Jawaban','Permohonan','Bukti','Kontrak','Surat Kua
 
 const OPEN = {
   newMatter(){
+    if (!S.clients.length) { toast('Tambahkan klien terlebih dahulu di menu Klien.'); return; }
     openModal('Perkara baru', `<form class="form" data-form="newMatter">
       <div class="field"><label for="nm-title">Judul perkara</label><input id="nm-title" name="title" required placeholder="mis. Gugatan Perbuatan Melawan Hukum"></div>
       <div class="form-row"><div class="field"><label for="nm-client">Klien</label><select id="nm-client" name="clientId">${S.clients.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select></div>
@@ -2714,6 +2504,7 @@ const OPEN = {
       ${foot('Buka perkara')}</form>`);
   },
   newTask(d){
+    if (!myMatters().some(m => m.status !== 'Selesai')) { toast('Belum ada perkara berjalan. Buat perkara terlebih dahulu.'); return; }
     const ms = myMatters().filter(m => m.status !== 'Selesai');
     openModal('Tugas baru', `<form class="form" data-form="newTask">
       <div class="field"><label for="nt-title">Judul tugas</label><input id="nt-title" name="title" required placeholder="mis. Susun daftar bukti tambahan"></div>
@@ -2733,6 +2524,7 @@ const OPEN = {
       ${foot('Simpan agenda')}</form>`);
   },
   upload(){
+    if (!myMatters().length) { toast('Belum ada perkara. Buat perkara terlebih dahulu.'); return; }
     openModal('Unggah dokumen', `<form class="form" data-form="upload">
       <div class="field"><label for="up-file">Berkas</label><input id="up-file" type="file" name="file"><span class="hint">Demo ini hanya menyimpan nama berkas, bukan isinya.</span></div>
       <div class="field"><label for="up-name">Atau tulis nama berkas</label><input id="up-name" name="name" placeholder="mis. Replik_Penggugat.docx"></div>
@@ -2757,7 +2549,7 @@ function userForm(u){
     <div class="field"><label for="nu-cat">Kategori pengguna</label><select id="nu-cat" name="category">${Object.keys(CATS).map(c => `<option ${c === cat ? 'selected' : ''}>${c}</option>`).join('')}</select><span class="hint" id="nu-cat-desc">${CATS[cat].desc}</span></div>
     <div class="field"><label for="nu-email">Email kantor (opsional)</label><input id="nu-email" name="email" type="email" placeholder="nama@domain-kantor.co.id" value="${u ? esc(u.email || '') : ''}"><span class="hint">Kosongkan untuk memakai nama pengguna + domain kantor di Pengaturan Email.</span></div>
     <div class="form-row"><div class="field"><label for="nu-user">Nama pengguna</label><input id="nu-user" name="username" required pattern="[a-z0-9._]+" placeholder="huruf kecil, tanpa spasi" value="${u ? esc(u.username) : ''}" ${u ? 'readonly' : ''}>${u ? '' : '<span class="hint">Dibuat otomatis dari nama, boleh diubah.</span>'}</div>
-    <div class="field"><label for="nu-pass">${u ? 'Kata sandi baru (opsional)' : 'Kata sandi awal'}</label><input id="nu-pass" name="password" ${u ? '' : 'required value="demo123"'} minlength="6"></div></div>
+    <div class="field"><label>Kata sandi</label>${u ? `<label class="check" style="margin-top:8px"><input type="checkbox" name="resetPw" id="nu-reset"> Atur ulang: pengguna membuat kata sandi baru saat login berikutnya</label>` : '<span class="hint" style="margin-top:8px">Pengguna membuat kata sandinya sendiri saat login pertama.</span>'}</div></div>
     ${foot(u ? 'Simpan perubahan' : 'Buat akun')}</form>`);
 }
 function clientForm(c){
@@ -2790,6 +2582,7 @@ const BASES = ['Retainer bulanan','Fee perkara','Success fee','Biaya lain-lain']
 const nextInvNo = () => `INV/BHP/${T0.getFullYear()}/${pad(T0.getMonth()+1)}/${String(S.invSeq).padStart(4,'0')}`;
 let invCtx = {inv:null, preset:null};
 function invoiceForm(inv, preset){
+  if (!S.clients.length) { toast('Tambahkan klien terlebih dahulu di menu Klien.'); return; }
   invCtx = {inv, preset:preset || null};
   const cid = inv ? inv.clientId : preset ? preset.clientId : S.clients[0].id;
   openModal(inv ? 'Ubah tagihan' : 'Buat tagihan', `<form class="form" data-form="saveInvoice" ${inv ? `data-id="${inv.id}"` : ''}>
@@ -2856,13 +2649,26 @@ const daysBetween = (a,b) => Math.round((parse(b) - parse(a)) / 864e5);
 
 /* ============ Form handlers ============ */
 const FORMS = {
-  login(d){
-    const u = S.users.find(x => x.username.toLowerCase() === String(d.username).trim().toLowerCase());
+  async login(d){
+    const un = String(d.username).trim().toLowerCase();
+    const u = S.users.find(x => x.username.toLowerCase() === un);
     ui.loginUser = d.username;
-    if (!u || u.password !== d.password) { ui.loginErr = 'Nama pengguna atau kata sandi salah.'; render(); return; }
-    if (!u.active) { ui.loginErr = 'Akun ini sudah dinonaktifkan. Hubungi Managing Associate.'; render(); return; }
-    me = u; store.set(SKEY, u.id); ui.loginErr = ''; ui.view = 'dashboard'; ui.navMore = false; ui.dashMore = false; ui.dTab = 'mine'; ui.dDate = NEXT_WD; ui.taskWho = 'all';
+    if (!u) { ui.setPw = false; ui.loginErr = 'Nama pengguna tidak ditemukan. Hubungi Managing Associate.'; render(); return; }
+    if (!u.active) { ui.setPw = false; ui.loginErr = 'Akun ini sudah dinonaktifkan. Hubungi Managing Associate.'; render(); return; }
+    if (!u.pwHash) {
+      if (!ui.setPw) { ui.setPw = true; ui.loginErr = ''; render(); const p = document.getElementById('lg-pass'); if (p) { p.value = d.password; document.getElementById('lg-pass2').focus(); } return; }
+      if (String(d.password).length < 8) { ui.loginErr = 'Kata sandi minimal 8 karakter.'; render(); return; }
+      if (d.password !== d.password2) { ui.loginErr = 'Kedua kata sandi tidak sama.'; render(); return; }
+      u.pwHash = await pwHash(u.username, d.password); save();
+    } else if (u.pwHash !== await pwHash(u.username, d.password)) { ui.loginErr = 'Nama pengguna atau kata sandi salah.'; render(); return; }
+    ui.setPw = false; me = u; store.set(SKEY, u.id); ui.loginErr = ''; ui.view = 'dashboard'; ui.navMore = false; ui.dashMore = false; ui.dTab = 'mine'; ui.dDate = NEXT_WD; ui.taskWho = 'all';
     render(); toast('Masuk sebagai ' + ROLE[u.role]);
+  },
+  async changePw(d){
+    if (me.pwHash && me.pwHash !== await pwHash(me.username, d.old)) { toast('Kata sandi lama salah.'); return; }
+    if (String(d.pw).length < 8) { toast('Kata sandi baru minimal 8 karakter.'); return; }
+    if (d.pw !== d.pw2) { toast('Kedua kata sandi baru tidak sama.'); return; }
+    me.pwHash = await pwHash(me.username, d.pw); save(); closeModal(); toast('Kata sandi diperbarui');
   },
   newMatter(d, f){
     const ps = readSupport(f); if (ps === null) return;
@@ -3043,12 +2849,12 @@ const FORMS = {
     if (f.dataset.id) {
       const u = user(f.dataset.id);
       u.name = name; u.email = (d.email || '').trim(); u.short = name.split(',')[0].trim(); u.category = d.category; u.role = c.role;
-      if (d.password) u.password = d.password;
+      if (d.resetPw) delete u.pwHash;
       logAct(`mengubah akun ${u.short} menjadi ${d.category}`); done('Akun ' + u.short + ' diperbarui'); return;
     }
     const un = d.username.trim().toLowerCase();
     if (S.users.some(u => u.username === un)) { toast('Nama pengguna "' + un + '" sudah dipakai. Pilih yang lain.'); return; }
-    S.users.push({id:uid('u'), email:(d.email || '').trim(), category:d.category, name, short:name.split(',')[0].trim(), username:un, password:d.password, role:c.role, active:true});
+    S.users.push({id:uid('u'), email:(d.email || '').trim(), category:d.category, name, short:name.split(',')[0].trim(), username:un, role:c.role, active:true});
     logAct(`membuat akun ${d.category}: ${name}`);
     done(`Akun dibuat. ${name.split(',')[0]} bisa masuk dengan "${un}"`);
   },
@@ -3062,7 +2868,6 @@ const ACTS = {
   closeNav(){ ui.navOpen = false; render(); },
   bell(){ ACTS.go({v: me.role === 'associate' ? 'tasks' : 'approvals'}); },
   logout(){ store.del(SKEY); me = null; ui.navOpen = false; ui.loginUser = ''; render(); },
-  fill(d){ ui.loginUser = d.u; ui.loginErr = ''; render(); const p = document.getElementById('lg-pass'); p.value = 'demo123'; document.getElementById('lg-user').value = d.u; p.focus(); },
   set(d){ ui[d.k] = d.val; render(); },
   openMatter(d){ openMatter(d.id); },
   openClient(d){ openClient(d.id); },
@@ -3079,6 +2884,12 @@ const ACTS = {
   toggleUser(d){ const u = user(d.id); u.active = !u.active; logAct(`${u.active ? 'mengaktifkan' : 'menonaktifkan'} akun ${u.short}`); save(); render(); toast(`Akun ${u.short} ${u.active ? 'diaktifkan' : 'dinonaktifkan'}`); },
   doReset(){ S = seed(); save(); const keep = S.users.find(u => u.id === me.id); me = keep || null; if (!me) store.del(SKEY); closeModal(); render(); toast('Data demo dikembalikan'); },
   closeModal(){ closeModal(); },
+  pwForm(){ openModal('Ganti kata sandi', `<form class="form" data-form="changePw" autocomplete="off">
+    <div class="field"><label for="cp-old">Kata sandi saat ini</label><input id="cp-old" name="old" type="password" required></div>
+    <div class="form-row"><div class="field"><label for="cp-new">Kata sandi baru</label><input id="cp-new" name="pw" type="password" required minlength="8"></div>
+    <div class="field"><label for="cp-new2">Ulangi kata sandi baru</label><input id="cp-new2" name="pw2" type="password" required minlength="8"></div></div>
+    <span class="hint">Minimal 8 karakter. Kata sandi disimpan di browser ini dalam bentuk hash.</span>
+    ${foot('Simpan kata sandi')}</form>`); },
   mailCompose(d){ const o = {tpl:d.tpl || 'blank'}; if (d.inv) o.inv = d.inv; if (d.prop) o.prop = d.prop; if (d.matter) o.matter = d.matter;
     if ((o.tpl === 'invoice' || o.tpl === 'reminder') && !o.inv) { const i = S.invoices.filter(x => x.status !== 'Draft').sort((a,b) => (o.tpl === 'reminder' ? (effInv(b) === 'Jatuh Tempo') - (effInv(a) === 'Jatuh Tempo') : 0) || b.issued.localeCompare(a.issued))[0]; o.inv = i && i.id; }
     if (o.tpl === 'proposal' && !o.prop) o.prop = PROP.props[0] && PROP.props[0].id;
@@ -3173,6 +2984,7 @@ document.addEventListener('input', e => {
   if (el.id === 'ml-tpl') { const o = {tpl:el.value}; ACTS.mailCompose(o); return; }
   if (el.id === 'ml-ref') { const o = {...ui.mailCtx}; o[el.dataset.k] = el.value; mailCompose(o); return; }
   if (['ml-to','ml-cc','ml-sub','ml-body'].includes(el.id)) { mailtoSync(); return; }
+  if (el.id === 'lg-user' && ui.setPw) { ui.setPw = false; ui.loginUser = el.value; const pos = el.selectionStart; render(); const n = document.getElementById('lg-user'); n.focus(); try { n.setSelectionRange(pos, pos); } catch (_) {} return; }
   if (el.id === 'cm-text') { ui.chatDraft = el.value; el.style.height = 'auto'; el.style.height = Math.min(140, el.scrollHeight) + 'px'; return; }
   if (el.id === 'cm-url') { ui.chatUrl = el.value; return; }
   if (el.id === 'us-client') { usageFormUpdate(true); return; }
