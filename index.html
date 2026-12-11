@@ -1900,13 +1900,13 @@ async function gSheetOpen(id, tab){
   try {
     if (!tab || sh.idLoaded !== id) {
       const r = await G.mcp.callTool(GS, 'get_spreadsheet', {spreadsheetId:id, fields:['properties.title', 'sheets.properties.title']}, {cache:false});
-      const pl = r && r.payload && typeof r.payload === 'object' ? r.payload : {};
+      const pl0 = r && r.payload && typeof r.payload === 'object' ? r.payload : {}; const pl = pl0.content && typeof pl0.content === 'object' && !Array.isArray(pl0.content) ? pl0.content : pl0;
       sh.title = String(pl.properties?.title || 'Spreadsheet'); sh.tabs = (Array.isArray(pl.sheets) ? pl.sheets : []).map(x => String(x?.properties?.title || '')).filter(Boolean);
       sh.idLoaded = id; if (!tab || !sh.tabs.includes(tab)) tab = sh.tabs[0] || 'Sheet1';
     }
     sh.tab = tab;
     const r2 = await G.mcp.callTool(GS, 'get_values', {spreadsheetId:id, range:`${qTab(tab)}!A1:Z300`}, {cache:false});
-    const p2 = r2 && r2.payload && typeof r2.payload === 'object' ? r2.payload : {};
+    const p20 = r2 && r2.payload && typeof r2.payload === 'object' ? r2.payload : {}; const p2 = p20.content && typeof p20.content === 'object' && !Array.isArray(p20.content) ? p20.content : p20;
     const vals = Array.isArray(p2.values) ? p2.values : Array.isArray(p2.valueRange?.values) ? p2.valueRange.values : [];
     sh.values = vals.map(row => (Array.isArray(row) ? row : []).map(c => c == null ? '' : String(c)));
     sh.state = 'ok'; try { store.set('bhp-gws-sheet', JSON.stringify({id})); } catch (e) {}
