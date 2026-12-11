@@ -787,6 +787,53 @@ body{font-size:14.5px}
 @media (prefers-reduced-motion:reduce){.g-livedot::before{animation:none}}
 .g-modeseg button{white-space:nowrap}
 @media (max-width:640px){.g-live-slot{height:max(480px,calc(100dvh - 300px))}}
+.b-win{border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow);overflow:hidden}
+.b-tabs{display:flex;align-items:flex-end;gap:4px;padding:8px 8px 0;background:#e9edf5;overflow-x:auto;scrollbar-width:thin}
+.b-tab{display:flex;align-items:center;gap:7px;min-width:120px;max-width:220px;flex:0 1 200px;padding:8px 8px 8px 12px;border-radius:10px 10px 0 0;background:transparent;color:var(--muted);font-size:12.5px;font-weight:500;cursor:pointer;user-select:none}
+.b-tab:hover{background:rgba(255,255,255,.55)}
+.b-tab.on{background:var(--surface);color:var(--fg);font-weight:600}
+.b-tl{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-x{border:0;background:transparent;color:var(--muted);width:22px;height:22px;border-radius:50%;font-size:16px;line-height:1;cursor:pointer;flex:none;display:grid;place-items:center}
+.b-x:hover{background:var(--line);color:var(--fg)}
+.b-newtab{border:0;background:transparent;width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--muted);cursor:pointer;flex:none;margin-bottom:2px}
+.b-newtab:hover{background:rgba(255,255,255,.7);color:var(--fg)}
+.b-fav{display:inline-grid;place-items:center;flex:none}
+.b-fav .ic{width:15px;height:15px}
+.b-bar{display:flex;align-items:center;gap:4px;padding:8px 10px;border-bottom:1px solid var(--line);background:var(--surface);flex-wrap:wrap}
+.b-nb{border:0;background:transparent;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:var(--fg);cursor:pointer;flex:none}
+.b-nb:hover:not([disabled]){background:var(--surface-2)}
+.b-nb[disabled]{color:#c3c9d4;cursor:default}
+.b-addr{flex:1 1 260px;min-width:0;display:flex;align-items:center;gap:6px;background:var(--surface-2);border:1px solid transparent;border-radius:999px;padding:0 6px 0 14px;height:38px}
+.b-addr:focus-within{background:var(--surface);border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.b-addr input{flex:1;min-width:0;border:0;background:transparent;box-shadow:none;padding:0;height:36px;font-size:13.5px;outline:none}
+.b-addr input:focus{box-shadow:none;border:0}
+.b-lock{font-size:12px;opacity:.7}
+.b-star{border:0;background:transparent;font-size:18px;line-height:1;color:var(--muted);cursor:pointer;width:30px;height:30px;border-radius:50%}
+.b-star.on{color:var(--brass)}
+.b-star:hover{background:var(--line)}
+.b-marks{display:flex;gap:4px;padding:5px 10px;border-bottom:1px solid var(--line);overflow-x:auto;background:var(--surface)}
+.b-marks button{display:flex;align-items:center;gap:6px;border:0;background:transparent;padding:5px 10px;border-radius:999px;font-size:12.5px;color:var(--fg);cursor:pointer;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+.b-marks button:hover{background:var(--surface-2)}
+.b-body{padding:12px;background:var(--surface-2)}
+.b-slot{background:#fff;border-style:solid}
+.b-home{min-height:max(520px,calc(100dvh - 330px));display:flex;justify-content:center;padding:28px 8px}
+.b-home-in{width:min(860px,100%)}
+.b-brand{display:flex;align-items:center;justify-content:center;gap:10px;font-size:22px;font-weight:600;margin-bottom:18px;color:var(--fg)}
+.b-brand .ic{width:26px;height:26px;color:var(--brass)}
+.b-hsearch{display:flex;gap:8px;margin:0 auto 14px;max-width:640px}
+.b-hsearch .search{flex:1}
+.b-hsearch input{border-radius:999px;height:44px}
+.b-quick{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-bottom:8px}
+.b-sec{display:flex;align-items:center;gap:10px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin:22px 0 10px}
+.b-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px}
+.b-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:6px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;color:var(--fg);font:inherit;min-width:0}
+.b-tile:hover{border-color:var(--accent);box-shadow:0 4px 14px rgba(59,91,219,.1)}
+.b-mark{padding:0}
+.b-mk-open{display:flex;flex-direction:column;align-items:flex-start;gap:6px;border:0;background:transparent;padding:12px 30px 12px 12px;width:100%;text-align:left;font:inherit;color:inherit;cursor:pointer;min-width:0}
+.b-mark .b-x{position:absolute;top:6px;right:6px}
+.b-tt{font-weight:600;font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.b-tile .sub{font-size:11.5px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+@media (max-width:640px){.b-tab{min-width:96px;flex-basis:140px}.b-bar .btn{flex:1}.b-addr{order:5;flex-basis:100%}.b-tiles{grid-template-columns:1fr 1fr}.b-home{padding:16px 0}.b-hsearch{flex-direction:column}}
 </style>
 
 <div id="root"></div>
@@ -1238,7 +1285,7 @@ const PAGE_DESC = {
   tracking:'Status penanganan terkini dan langkah selanjutnya setiap perkara',
   proposals:'Draft proposal per jasa hukum dan riwayat proposal yang dikirim',
   email:'Susun email dari data dashboard, kirim lewat email kantor, dan catat riwayatnya',
-  gws:'Ketik langsung di Google Docs dan Spreadsheet, dan kelola file Google Drive dari dashboard',
+  gws:'Buka Google Docs, Sheets, dan Drive seperti di browser: tab, kolom alamat, dan bookmark',
   retainer:'Pemakaian kuota jasa hukum klien retainer per bulan',
   tasks:'Tugas tim, dari belum mulai sampai selesai',
   calendar:'Jadwal sidang, rapat, dan tenggat',
@@ -2075,7 +2122,7 @@ VIEWS.documents = () => {
   list.sort((a,b) => b.date.localeCompare(a.date));
   return `<div class="toolbar"><div class="field" style="flex-direction:row;align-items:center;gap:8px"><label for="f-doc">Perkara</label><select id="f-doc" data-filter="docMatter" style="width:auto;max-width:70vw"><option value="all">Semua perkara</option>${myMatters().map(m => `<option value="${m.id}" ${ui.docMatter === m.id ? 'selected' : ''}>${esc(m.title)}</option>`).join('')}</select></div><span class="grow"></span><button class="btn primary" data-act="upload">${ic('upload')}Unggah dokumen</button></div>
   <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Nama berkas</th><th>Jenis</th><th>Perkara</th><th>Versi</th><th>Diunggah oleh</th><th>Tanggal</th></tr></thead><tbody>
-  ${list.map(d => `<tr><td style="min-width:240px"><span class="person">${ic('file')}${safeUrl(d.url) ? `<a class="strong" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer" data-act="extLink">${esc(d.name)} ${ic('ext')}</a>` : `<span class="strong">${esc(d.name)}</span>`}</span>${docIdOf(d.url) ? `<div style="margin-top:6px">${btn(ic('file') + 'Edit di aplikasi', 'gDocOpen', {id:docIdOf(d.url)})}</div>` : sheetIdOf(d.url) && /spreadsheets/.test(d.url) ? `<div style="margin-top:6px">${btn(ic('grid') + 'Edit di aplikasi', 'gSheetGo', {id:sheetIdOf(d.url)})}</div>` : ''}</td><td>${pill(d.type)}</td><td style="min-width:180px">${esc(matter(d.matterId).title)}</td><td class="mono">v${d.version}</td><td><span class="person">${av(d.by)}<span>${esc(user(d.by)?.short || '')}</span></span></td><td class="num">${fDate(d.date)}</td></tr>`).join('') || emptyRow(6, 'Belum ada dokumen untuk perkara ini.')}
+  ${list.map(d => `<tr><td style="min-width:240px"><span class="person">${ic('file')}${safeUrl(d.url) ? `<a class="strong" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer" data-act="extLink">${esc(d.name)} ${ic('ext')}</a>` : `<span class="strong">${esc(d.name)}</span>`}</span>${docIdOf(d.url) ? `<div style="margin-top:6px">${btn(ic('file') + 'Buka di aplikasi', 'bOpenUrl', {u:gLiveUrl('doc', docIdOf(d.url))})}</div>` : sheetIdOf(d.url) && /spreadsheets/.test(d.url) ? `<div style="margin-top:6px">${btn(ic('grid') + 'Buka di aplikasi', 'bOpenUrl', {u:gLiveUrl('sheet', sheetIdOf(d.url))})}</div>` : ''}</td><td>${pill(d.type)}</td><td style="min-width:180px">${esc(matter(d.matterId).title)}</td><td class="mono">v${d.version}</td><td><span class="person">${av(d.by)}<span>${esc(user(d.by)?.short || '')}</span></span></td><td class="num">${fDate(d.date)}</td></tr>`).join('') || emptyRow(6, 'Belum ada dokumen untuk perkara ini.')}
   </tbody></table></div></section>`;
 };
 
@@ -2156,9 +2203,10 @@ const gClean = t => String(t || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\\(
 function gFileActs(f){
   const k = gKind(f.mime); let a = '';
   if (k === 'folder') a += btn(ic('folder') + 'Buka folder', 'gFolder', {id:f.id, t:f.title}, 'primary');
-  else if (k === 'doc') a += btn(ic('file') + 'Edit di aplikasi', 'gDocOpen', {id:f.id}, 'primary');
-  else if (k === 'sheet') a += btn(ic('grid') + 'Edit di aplikasi', 'gSheetGo', {id:f.id}, 'primary');
+  else if (k === 'doc') a += btn(ic('file') + 'Editor cepat', 'gDocOpen', {id:f.id}, 'primary');
+  else if (k === 'sheet') a += btn(ic('grid') + 'Editor cepat', 'gSheetGo', {id:f.id}, 'primary');
   else a += btn(ic('eye') + 'Pratinjau', 'gPreview', {id:f.id});
+  a += btn(ic('ext') + 'Browser', 'bOpenFile', {id:f.id});
   if (f.url && k !== 'folder') a += `<a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Google</a>`;
   if (me.role !== 'mp' && f.url && k !== 'folder') a += btn(ic('link') + 'Tautkan', 'gLink', {id:f.id});
   return `<div class="acts">${a}</div>`;
@@ -2172,7 +2220,7 @@ function gDriveTab(){
   const types = Object.entries(G_TYPES).map(([k, v]) => `<option value="${k}" ${G.type === k ? 'selected' : ''}>${v}</option>`).join('');
   const crumbs = `<div class="g-crumbs"><button class="btn sm ghost" data-act="gCrumb" data-i="-1">${ic('folder')}Drive saya</button>${G.path.map((p, i) => `<span class="sub">/</span><button class="btn sm ghost" data-act="gCrumb" data-i="${i}">${esc(p.title)}</button>`).join('')}</div>`;
   const title = G.q.trim() || G.type !== 'all' ? 'Hasil pencarian' : G.path.length ? 'Isi folder' : 'File terbaru di Google Drive Anda';
-  const dseg = `<div class="toolbar">${gModeSeg('drive', [['list', 'Daftar'], ['live', 'Tampilan Drive (live)']])}<span class="grow"></span>${gMode('drive') === 'live' ? '<span class="g-livedot">Live dari Google Drive</span>' : ''}</div>`;
+  const cf = G.path[G.path.length - 1]; const dseg = cf ? `<div class="toolbar"><span class="grow"></span>${btn(ic('ext') + 'Buka folder ini di browser', 'bOpenUrl', {u:`https://drive.google.com/drive/folders/${cf.id}`})}</div>` : '';
   if (gMode('drive') === 'live') {
     const cur = G.path[G.path.length - 1];
     const folders = G.files.filter(f => gKind(f.mime) === 'folder');
@@ -2240,7 +2288,7 @@ const flatTabs = tabs => (tabs || []).flatMap(t => [{id:(t.tabProperties || {}).
 function docTabOf(D){ const d = D.data || {}; const tabs = flatTabs(d.tabs); if (!tabs.length) return {id:'', title:'', body:d.body || {content:[]}, lists:d.lists || {}, all:[]}; const t = tabs.find(x => x.id === D.tabId) || tabs[0]; return {...t, all:tabs}; }
 /* Tampilan live: editor Google asli di dalam aplikasi + sinkron otomatis editor cepat */
 const GV = (() => { try { return JSON.parse(localStorage.getItem('bhp-gview') || '{}') || {}; } catch (e) { return {}; } })();
-const gMode = k => GV[k] || (k === 'drive' ? 'list' : 'live');
+const gMode = k => k === 'drive' ? 'list' : 'edit';
 function gSetMode(k, v){ GV[k] = v; try { localStorage.setItem('bhp-gview', JSON.stringify(GV)); } catch (e) {} }
 const gLiveUrl = (kind, id) => kind === 'doc' ? `https://docs.google.com/document/d/${encodeURIComponent(id)}/edit` : kind === 'sheet' ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit` : `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(id)}#list`;
 const gOpenUrl = (kind, id) => kind === 'folder' ? `https://drive.google.com/drive/folders/${encodeURIComponent(id)}` : gLiveUrl(kind, id);
@@ -2249,15 +2297,20 @@ function gLiveSlot(kind, id){
   return `<div class="g-live-slot" id="g-live-slot" data-src="${esc(gLiveUrl(kind, id))}"><div class="sub">Memuat tampilan Google...</div></div>
   <div class="g-live-foot sub">Ini tampilan ${kind === 'folder' ? 'Google Drive' : kind === 'sheet' ? 'Google Sheets' : 'Google Docs'} yang asli dengan semua fiturnya${kind === 'folder' ? '' : ' (format, komentar, saran, riwayat versi, berbagi)'}. Perubahan langsung tersimpan di Google dan terlihat live oleh rekan yang membuka file yang sama. Tampilan ini memakai akun Google yang sedang login di browser Anda. Kalau area di atas kosong, meminta login terus, atau muncul pesan "menolak tersambung", browser atau Google memblokir tampilan tertanam: klik <a href="${esc(gOpenUrl(kind, id))}" target="_blank" rel="noopener noreferrer" data-act="extLink">Buka di tab baru</a>${kind === 'folder' ? ' atau kembali ke mode <b>Daftar</b>' : ' atau pakai mode <b>Editor cepat</b>'}.</div>`;
 }
-const LIVE = {host:null, src:''};
+const LIVE = {host:null, frames:{}};
 function gLiveSync(){
   const slot = me && ui.view === 'gws' ? document.getElementById('g-live-slot') : null;
   if (!slot) { if (LIVE.host) LIVE.host.style.display = 'none'; return; }
-  if (!LIVE.host) { const h = document.createElement('div'); h.id = 'g-live-host'; h.innerHTML = '<iframe title="Tampilan Google Workspace" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen></iframe>'; document.body.appendChild(h); LIVE.host = h; }
-  const src = slot.dataset.src; const fr = LIVE.host.firstChild; if (LIVE.src !== src) { LIVE.src = src; fr.src = src; }
+  if (!LIVE.host) { const h = document.createElement('div'); h.id = 'g-live-host'; document.body.appendChild(h); LIVE.host = h; }
+  const key = slot.dataset.tab || 'solo', src = slot.dataset.src;
+  let fr = LIVE.frames[key];
+  if (!fr) { fr = document.createElement('iframe'); fr.title = 'Tampilan Google Workspace'; fr.setAttribute('allow', 'clipboard-read; clipboard-write; fullscreen'); fr.setAttribute('allowfullscreen', ''); LIVE.host.appendChild(fr); LIVE.frames[key] = fr; }
+  if (fr.dataset.src !== src) { fr.dataset.src = src; fr.src = src; }
+  for (const [k, f] of Object.entries(LIVE.frames)) { const show = k === key; if ((f.style.display !== 'none') !== show) f.style.display = show ? 'block' : 'none'; }
   const r = slot.getBoundingClientRect(); const st = LIVE.host.style;
   st.display = 'block'; st.left = (r.left + window.scrollX) + 'px'; st.top = (r.top + window.scrollY) + 'px'; st.width = r.width + 'px'; st.height = r.height + 'px';
 }
+function gLiveDrop(key){ const f = LIVE.frames[key]; if (f) { f.remove(); delete LIVE.frames[key]; } }
 setInterval(gLiveSync, 400); window.addEventListener('resize', gLiveSync);
 const nowHMS = () => new Date().toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
 function gStamp(){ const el = document.getElementById('g-live-stamp'); if (el) el.textContent = `Live · dicek ${nowHMS()}`; }
@@ -2313,14 +2366,14 @@ function gDocEditor(){
   const D = G.doc;
   if (gMode('doc') === 'live') {
     return `<div class="g-docbar"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">${btn(ic('left') + 'Kembali', 'gDocBack')}<div style="min-width:0"><div class="strong" style="font-size:16px;overflow-wrap:anywhere">${esc(D.title === 'Memuat dokumen...' ? 'Google Docs' : D.title)}</div><div class="g-livedot">Live · editor Google Docs asli</div></div></div>
-    <div class="acts" style="flex-wrap:wrap">${gModeSeg('doc', [['live', 'Tampilan Google (live)'], ['edit', 'Editor cepat']])}<a class="btn sm" href="${esc(gOpenUrl('doc', D.id))}" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Buka di tab baru</a>${me.role !== 'mp' ? btn(ic('link') + 'Tautkan', 'gLink', {id:D.id}) : ''}</div></div>${gLiveSlot('doc', D.id)}`;
+    <div class="acts" style="flex-wrap:wrap">${btn(ic('ext') + 'Buka di browser', 'bOpenUrl', {u:gLiveUrl('doc', D.id)})}<a class="btn sm" href="${esc(gOpenUrl('doc', D.id))}" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Buka di tab baru</a>${me.role !== 'mp' ? btn(ic('link') + 'Tautkan', 'gLink', {id:D.id}) : ''}</div></div>${gLiveSlot('doc', D.id)}`;
   }
-  if (D.state === 'error' && !D.data) return `<div class="toolbar">${btn(ic('left') + 'Kembali', 'gDocBack')}${gModeSeg('doc', [['live', 'Tampilan Google (live)'], ['edit', 'Editor cepat']])}</div>${gErrBox(D.err, 'gDocReload')}`;
+  if (D.state === 'error' && !D.data) return `<div class="toolbar">${btn(ic('left') + 'Kembali', 'gDocBack')}${btn(ic('ext') + 'Buka di browser', 'bOpenUrl', {u:gLiveUrl('doc', D.id)})}</div>${gErrBox(D.err, 'gDocReload')}`;
   if (!D.data) return `<div class="toolbar">${btn(ic('left') + 'Kembali', 'gDocBack')}</div><section class="panel">${empty('Memuat dokumen dari Google Docs...')}</section>`;
   const T = docTabOf(D); const paras = {}; const body = docHtml(T.body.content, T.lists, {}, true, paras, true); D.paras = paras; D.tabId = T.id;
   const url = `https://docs.google.com/document/d/${D.id}/edit`;
   return `<div class="g-docbar"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">${btn(ic('left') + 'Kembali', 'gDocBack')}<div style="min-width:0"><div class="strong" style="font-size:16px;overflow-wrap:anywhere">${esc(D.title)}</div><div class="sub" id="gd-status">${esc(D.status || 'Tersambung ke Google Docs')}</div><div class="g-livedot" id="g-live-stamp">Live · sinkron otomatis tiap 15 detik</div></div></div>
-    <div class="acts" style="flex-wrap:wrap">${gModeSeg('doc', [['live', 'Tampilan Google (live)'], ['edit', 'Editor cepat']])}${T.all.length > 1 ? `<select id="gd-tab" aria-label="Tab dokumen" style="width:auto">${T.all.map(t => `<option value="${esc(t.id)}" ${t.id === T.id ? 'selected' : ''}>${esc(t.title)}</option>`).join('')}</select>` : ''}
+    <div class="acts" style="flex-wrap:wrap">${btn(ic('ext') + 'Buka di browser', 'bOpenUrl', {u:gLiveUrl('doc', D.id)})}${T.all.length > 1 ? `<select id="gd-tab" aria-label="Tab dokumen" style="width:auto">${T.all.map(t => `<option value="${esc(t.id)}" ${t.id === T.id ? 'selected' : ''}>${esc(t.title)}</option>`).join('')}</select>` : ''}
     <label class="g-sugg"><input type="checkbox" id="gd-sugg" ${D.suggest ? 'checked' : ''}> Mode saran</label>${btn(ic('search') + 'Cari & ganti', 'gReplace')}${btn(ic('refresh') + 'Muat ulang', 'gDocReload')}<a class="btn sm" href="${url}" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Buka di Google</a>${me.role !== 'mp' ? btn(ic('link') + 'Tautkan', 'gLink', {id:D.id}) : ''}</div></div>
   <div class="note" style="margin-bottom:12px">Klik paragraf mana pun untuk mengetik langsung. Perubahan tersimpan ke Google Docs saat Anda klik di luar kotak atau menekan Ctrl+Enter. Tekan Esc untuk batal.${D.suggest ? ' <b>Mode saran aktif:</b> perubahan masuk sebagai saran (suggestion) di Google Docs.' : ''}</div>
   <div class="d-paper ${D.saving ? 'saving' : ''}">${body}</div>
@@ -2373,7 +2426,7 @@ async function gSheetOpen(id, tab){
 }
 function gSheetEditor(){
   const sh = G.sh; const v = sh.values || [];
-  const seg = gModeSeg('sheet', [['live', 'Tampilan Google (live)'], ['edit', 'Editor cepat']]);
+  const seg = btn(ic('ext') + 'Buka di browser', 'bOpenUrl', {u:gLiveUrl('sheet', sh.id)});
   if (gMode('sheet') === 'live') {
     return `<div class="g-docbar"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">${btn(ic('left') + 'Kembali', 'gSheetBack')}<div style="min-width:0"><div class="strong" style="font-size:16px;overflow-wrap:anywhere">${esc(sh.title === 'Memuat spreadsheet...' ? 'Google Sheets' : sh.title)}</div><div class="g-livedot">Live · editor Google Sheets asli</div></div></div>
     <div class="acts" style="flex-wrap:wrap">${seg}<a class="btn sm" href="${esc(gOpenUrl('sheet', sh.id))}" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Buka di tab baru</a>${me.role !== 'mp' ? btn(ic('link') + 'Tautkan', 'gLink', {id:sh.id}) : ''}</div></div>${gLiveSlot('sheet', sh.id)}`;
@@ -2435,6 +2488,11 @@ function gUnavailable(){
   </div></section>`;
 }
 VIEWS.gws = () => {
+  const topSeg = `<div class="seg" role="tablist" aria-label="Mode Google Workspace"><button class="${BR.top !== 'list' ? 'on' : ''}" data-act="bTop" data-v="browser">${ic('ext')}Browser</button><button class="${BR.top === 'list' ? 'on' : ''}" data-act="bTop" data-v="list">${ic('file')}Daftar & editor cepat</button></div>`;
+  if (BR.top !== 'list') return `<div class="toolbar">${topSeg}</div>${bView()}`;
+  return `<div class="toolbar" style="margin-bottom:-6px">${topSeg}</div>` + gwsList();
+};
+function gwsList(){
   if (!G.checked) return `<section class="panel">${empty('Memeriksa sambungan Google...')}</section>`;
   if (!G.ready) return gUnavailable();
   if (G.tab === 'docs' && G.doc) return gDocEditor();
@@ -2443,7 +2501,97 @@ VIEWS.gws = () => {
   const tabs = [['docs','Google Docs'], ['sheet','Spreadsheet'], ['drive','Google Drive'], ['new','Buat file baru']];
   return `<div class="toolbar"><div class="seg" role="tablist" style="flex-wrap:wrap">${tabs.map(([k, l]) => `<button class="${G.tab === k ? 'on' : ''}" data-act="gTabMain" data-t="${k}">${l}</button>`).join('')}</div><span class="grow"></span><span class="sub">Memakai akun Google yang terhubung di claude.ai Anda</span></div>
   ${G.tab === 'drive' ? gDriveTab() : G.tab === 'sheet' ? gListTab('sheet') : G.tab === 'new' ? gNewTab() : gListTab('doc')}`;
-};
+}
+
+/* ---- Browser Google Workspace (tab, alamat, kembali/maju, bookmark) ---- */
+const BR = (() => { let o = {}; try { o = JSON.parse(localStorage.getItem('bhp-browser') || '{}') || {}; } catch (e) {}
+  const isU = u => /^https:\/\/\S+$/i.test(String(u || '')); const okU = u => u === '' || isU(u);
+  const tabs = (Array.isArray(o.tabs) ? o.tabs : []).filter(t => t && t.id && Array.isArray(t.hist) && t.hist.length && t.hist.every(okU)).slice(0, 12)
+    .map(t => ({id:String(t.id), hist:t.hist.slice(-30).map(String), pos:Math.min(Math.max(+t.pos || 0, 0), Math.min(t.hist.length, 30) - 1), title:String(t.title || '')}));
+  const marks = (Array.isArray(o.marks) ? o.marks : []).filter(m => m && isU(m.url)).slice(0, 24).map(m => ({url:String(m.url), title:String(m.title || m.url).slice(0, 80)}));
+  if (!tabs.length) tabs.push({id:'t' + Date.now().toString(36), hist:[''], pos:0, title:''});
+  return {tabs, active:tabs.some(t => t.id === o.active) ? o.active : tabs[0].id, marks, top:o.top === 'list' ? 'list' : 'browser', res:null};
+})();
+function bSave(){ try { localStorage.setItem('bhp-browser', JSON.stringify({tabs:BR.tabs.map(t => ({id:t.id, hist:t.hist, pos:t.pos, title:t.title})), active:BR.active, marks:BR.marks, top:BR.top})); } catch (e) {} }
+const bCur = () => BR.tabs.find(t => t.id === BR.active) || BR.tabs[0];
+const bUrl = t => t.hist[t.pos] || '';
+function bNorm(v){
+  v = String(v || '').trim(); if (!v) return {url:''};
+  if (/^http:\/\//i.test(v)) v = 'https://' + v.slice(7);
+  if (/^https:\/\//i.test(v)) return safeUrl(v) ? {url:v} : {bad:true};
+  if (/^[A-Za-z0-9_-]{25,}$/.test(v)) return {url:`https://drive.google.com/open?id=${v}`};
+  if (!/\s/.test(v) && /^[a-z0-9-]+(\.[a-z0-9-]+)+(\/\S*)?$/i.test(v)) return {url:'https://' + v};
+  return {search:v};
+}
+function bEmbed(u){
+  let m;
+  if ((m = u.match(/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([A-Za-z0-9_-]+)/))) return `https://drive.google.com/embeddedfolderview?id=${m[1]}#list`;
+  if ((m = u.match(/^https:\/\/drive\.google\.com\/file\/d\/([A-Za-z0-9_-]+)\/(?:view|edit)/))) return `https://drive.google.com/file/d/${m[1]}/preview`;
+  if ((m = u.match(/^https:\/\/drive\.google\.com\/open\?id=([A-Za-z0-9_-]+)/))) { const f = gFile(m[1]); if (f) { const k = gKind(f.mime); if (k === 'doc' || k === 'sheet') return gLiveUrl(k, f.id); if (k === 'folder') return `https://drive.google.com/embeddedfolderview?id=${f.id}#list`; } return `https://drive.google.com/file/d/${m[1]}/preview`; }
+  return u;
+}
+function bKind(u){
+  if (!u) return 'home';
+  if (/docs\.google\.com\/document\//.test(u)) return 'doc';
+  if (/docs\.google\.com\/spreadsheets\//.test(u)) return 'sheet';
+  if (/docs\.google\.com\/presentation\//.test(u)) return 'slide';
+  if (/drive\.google\.com\/(drive\/(u\/\d+\/)?folders|embeddedfolderview)/.test(u)) return 'folder';
+  if (/drive\.google\.com\//.test(u)) return 'file';
+  return 'web';
+}
+function bTitle(u){
+  if (!u) return 'Tab baru';
+  const id = (u.match(/\/d\/([A-Za-z0-9_-]{10,})/) || u.match(/[?&]id=([A-Za-z0-9_-]{10,})/) || u.match(/folders\/([A-Za-z0-9_-]{10,})/) || [])[1];
+  const f = id && gFile(id); if (f) return f.title;
+  const k = bKind(u); if (k === 'doc') return 'Google Docs'; if (k === 'sheet') return 'Google Sheets'; if (k === 'slide') return 'Google Slides'; if (k === 'folder') return 'Folder Drive'; if (k === 'file') return 'Google Drive';
+  try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; }
+}
+const bIcon = k => `<span class="b-fav g-ic-${k === 'sheet' ? 'sheet' : k === 'folder' ? 'folder' : k === 'doc' ? 'doc' : 'other'}">${ic(k === 'sheet' ? 'grid' : k === 'folder' ? 'folder' : k === 'home' ? 'plus' : k === 'web' ? 'ext' : 'file')}</span>`;
+function bGo(u, newTab){
+  if (u && !safeUrl(u)) { toast('Alamat harus diawali https://'); return; }
+  let t = bCur();
+  if (newTab) { t = {id:'t' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), hist:[u], pos:0, title:bTitle(u)}; if (BR.tabs.length >= 12) { toast('Maksimal 12 tab. Tutup salah satu tab dulu.'); return; } BR.tabs.push(t); BR.active = t.id; }
+  else if (bUrl(t) !== u) { t.hist = t.hist.slice(0, t.pos + 1).concat([u]).slice(-30); t.pos = t.hist.length - 1; t.title = bTitle(u); }
+  BR.top = 'browser'; bSave(); render();
+}
+function bOpenAnywhere(u){ closeModal(); ui.view = 'gws'; const t = bCur(); bGo(u, !!bUrl(t)); }
+function bFileUrl(f){ const k = gKind(f.mime); if (k === 'doc' || k === 'sheet') return gLiveUrl(k, f.id); if (k === 'folder') return `https://drive.google.com/drive/folders/${f.id}`; return f.url || `https://drive.google.com/file/d/${f.id}/view`; }
+function bTile(f){ const k = gKind(f.mime); return `<button class="b-tile" data-act="bOpenFile" data-id="${esc(f.id)}">${gIcon(k)}<span class="b-tt">${esc(f.title)}</span><span class="sub">${esc(gKindLabel[k])}${f.modified ? ' · ' + esc(gWhen(f.modified)) : ''}</span></button>`; }
+function bHome(){
+  if (G.ready && !G.loaded && G.fState === 'idle' && !G.path.length && !G.q && G.type === 'all') setTimeout(() => gFiles(), 0);
+  const R = BR.res;
+  const recent = G.files.filter(f => ['doc', 'sheet', 'folder', 'pdf'].includes(gKind(f.mime))).slice(0, 12);
+  return `<div class="b-home"><div class="b-home-in">
+    <div class="b-brand">${ic('folder')} Lawyer Desk Browser</div>
+    <form class="b-hsearch" data-form="bGo"><div class="search">${ic('search')}<input name="u" id="b-hq" placeholder="${G.ready ? 'Cari file di Google Drive atau tempel link' : 'Tempel link Google Docs, Sheets, atau Drive'}" value="${esc(R ? R.q : '')}" autocomplete="off" aria-label="Cari atau ketik alamat"></div><button class="btn primary" type="submit">Buka</button></form>
+    ${G.ready && me.role !== 'mp' ? `<div class="b-quick">${btn(ic('file') + 'Dokumen baru', 'bCreate', {k:'doc'})}${btn(ic('grid') + 'Spreadsheet baru', 'bCreate', {k:'sheet'})}${btn(ic('folder') + 'Google Drive saya', 'bDrive')}</div>` : ''}
+    ${BR.marks.length ? `<div class="b-sec">Bookmark</div><div class="b-tiles">${BR.marks.map((m, i) => `<div class="b-tile b-mark"><button class="b-mk-open" data-act="bMark" data-i="${i}">${bIcon(bKind(m.url))}<span class="b-tt">${esc(m.title)}</span><span class="sub">${esc(bTitle(m.url) === m.title ? bKind(m.url) === 'web' ? m.url.replace(/^https:\/\//, '').slice(0, 40) : 'Google' : bTitle(m.url))}</span></button><button class="b-x" data-act="bUnmark" data-i="${i}" title="Hapus bookmark" aria-label="Hapus bookmark">×</button></div>`).join('')}</div>` : ''}
+    ${R ? `<div class="b-sec">Hasil pencarian "${esc(R.q)}" ${btn('Tutup', 'bClearRes')}</div>${R.state === 'loading' ? `<div class="sub">Mencari...</div>` : R.err ? gErrBox(R.err) : R.files.length ? `<div class="b-tiles">${R.files.map(bTile).join('')}</div>` : `<div class="sub">Tidak ada file yang cocok.</div>`}` : ''}
+    ${G.ready ? `<div class="b-sec">File terbaru di Google Drive</div>${G.fState === 'loading' && !recent.length ? `<div class="sub">Memuat...</div>` : G.fState === 'error' ? gErrBox(G.fErr, 'gReload') : recent.length ? `<div class="b-tiles">${recent.map(bTile).join('')}</div>` : `<div class="sub">Belum ada file.</div>`}`
+      : `<div class="note" style="margin-top:14px">Daftar file, pencarian, dan pembuatan file baru memakai connector Google di claude.ai. Di luar claude.ai, tempel link file Google di kolom alamat.</div>`}
+  </div></div>`;
+}
+function bView(){
+  const t = bCur(); const u = bUrl(t); const k = bKind(u); const marked = u && BR.marks.some(m => m.url === u);
+  const fileId = (u.match(/\/d\/([A-Za-z0-9_-]{10,})/) || [])[1];
+  const tabs = BR.tabs.map(x => { const xu = bUrl(x); return `<div class="b-tab ${x.id === t.id ? 'on' : ''}" data-act="bTab" data-id="${x.id}" title="${esc(x.title || bTitle(xu))}">${bIcon(bKind(xu))}<span class="b-tl">${esc(x.title || bTitle(xu))}</span><button class="b-x" data-act="bClose" data-id="${x.id}" aria-label="Tutup tab">×</button></div>`; }).join('');
+  return `<div class="b-win">
+    <div class="b-tabs" role="tablist">${tabs}<button class="b-newtab" data-act="bNew" title="Tab baru" aria-label="Tab baru">${ic('plus')}</button></div>
+    <div class="b-bar">
+      <button class="b-nb" data-act="bBack" ${t.pos > 0 ? '' : 'disabled'} title="Kembali" aria-label="Kembali">${ic('left')}</button>
+      <button class="b-nb" data-act="bFwd" ${t.pos < t.hist.length - 1 ? '' : 'disabled'} title="Maju" aria-label="Maju">${ic('right')}</button>
+      <button class="b-nb" data-act="bReload" title="Muat ulang" aria-label="Muat ulang">${ic('refresh')}</button>
+      <button class="b-nb" data-act="bHomeGo" title="Beranda" aria-label="Beranda">${ic('home')}</button>
+      <form class="b-addr" data-form="bGo">${u ? '<span class="b-lock" title="Koneksi aman">🔒</span>' : ''}<input name="u" id="b-addr" value="${esc(u)}" placeholder="Cari file atau ketik alamat" autocomplete="off" spellcheck="false" aria-label="Alamat">${u ? `<button type="button" class="b-star ${marked ? 'on' : ''}" data-act="bStar" title="${marked ? 'Hapus bookmark' : 'Bookmark halaman ini'}" aria-label="Bookmark">${marked ? '★' : '☆'}</button>` : ''}</form>
+      ${u ? `<a class="b-nb" href="${esc(u)}" target="_blank" rel="noopener noreferrer" data-act="extLink" title="Buka di tab browser baru" aria-label="Buka di tab browser baru">${ic('ext')}</a>` : ''}
+      ${G.ready && fileId && (k === 'doc' || k === 'sheet') ? btn(ic('file') + 'Editor cepat', 'bQuick', {id:fileId, k}) : ''}
+      ${me.role !== 'mp' && fileId && (k === 'doc' || k === 'sheet') && gFile(fileId) ? btn(ic('link') + 'Tautkan', 'gLink', {id:fileId}) : ''}
+    </div>
+    ${BR.marks.length ? `<div class="b-marks">${BR.marks.map((m, i) => `<button data-act="bMark" data-i="${i}" title="${esc(m.url)}">${bIcon(bKind(m.url))}${esc(m.title)}</button>`).join('')}</div>` : ''}
+    <div class="b-body">${u ? `<div class="g-live-slot b-slot" id="g-live-slot" data-tab="${t.id}" data-src="${esc(bEmbed(u))}"><div class="sub">Memuat halaman...</div></div>` : bHome()}</div>
+  </div>
+  ${u ? `<div class="g-live-foot sub">Halaman tampil kosong atau "menolak tersambung"? Sebagian situs, termasuk beberapa halaman Google, tidak mengizinkan ditampilkan di dalam aplikasi lain, atau browser Anda memblokir login Google di dalamnya. Klik ikon ${ic('ext')} di sebelah kolom alamat untuk membukanya di tab browser biasa.</div>` : ''}`;
+}
 
 /* ---- Klien ---- */
 function retCell(c, ym){
@@ -2807,7 +2955,7 @@ VIEWS.proposals = () => {
       <p class="sub" style="margin-bottom:12px">Pilih satu atau beberapa jasa hukum untuk membuka draft proposalnya di Google Docs.${me.role === 'ma' ? ' Klik <b>Ubah link</b> untuk memperbarui draft.' : ''}${noLink ? ` <span class="t-bad">${noLink} jasa belum memiliki link draft.</span>` : ''}</p>
       <div class="svc-grid">${tpls.map(t => { const on = sel.includes(t.id); return `<div class="svc-card ${on ? 'on' : ''}">
         <button type="button" class="svc-pick" data-act="propToggle" data-id="${esc(t.id)}" aria-pressed="${on}"><span class="svc-check">${on ? ic('check') : ''}</span><span class="svc-meta"><b>${esc(t.name)}</b><span>${t.url ? (t.updatedAt ? 'Diperbarui ' + fShort(iso(new Date(t.updatedAt))) + (user(t.updatedBy) ? ' oleh ' + esc(user(t.updatedBy).short.split(' ')[0]) : '') : 'Link tersedia') : '<span class="t-bad">Link belum diisi</span>'}</span></span></button>
-        <div class="svc-foot">${t.url ? (docIdOf(t.url) ? btn(ic('file') + 'Edit di aplikasi', 'gDocOpen', {id:docIdOf(t.url)}, 'primary') : '') + `<a class="btn sm" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Buka draft</a>` : '<span class="sub" style="font-size:12px">Belum ada draft</span>'}${me.role === 'ma' ? btn('Ubah link', 'tplEdit', {id:t.id}, 'ghost') : ''}</div></div>`; }).join('')}</div>
+        <div class="svc-foot">${t.url ? (docIdOf(t.url) ? btn(ic('file') + 'Buka di aplikasi', 'bOpenUrl', {u:gLiveUrl('doc', docIdOf(t.url))}, 'primary') : '') + `<a class="btn sm" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Buka draft</a>` : '<span class="sub" style="font-size:12px">Belum ada draft</span>'}${me.role === 'ma' ? btn('Ubah link', 'tplEdit', {id:t.id}, 'ghost') : ''}</div></div>`; }).join('')}</div>
       ${sel.length ? `<div class="sel-bar"><div><b>${sel.length} jasa hukum dipilih</b><div class="sub">${sel.map(id => esc(tpls.find(t => t.id === id).name)).join(' · ')}</div></div>
         <div class="acts" style="flex-wrap:wrap">${sel.map(id => tpls.find(t => t.id === id)).filter(t => t.url).map(t => `<a class="btn sm" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">${ic('file')}${esc(t.name)}</a>`).join('')}${me.role !== 'mp' ? btn(ic('plus') + 'Catat proposal', 'propNew', {}, 'primary') : ''}${btn('Batal pilih', 'propClear', {}, 'ghost')}</div></div>` : ''}
     </div>`, me.role === 'ma' ? btn(ic('plus') + 'Jasa hukum baru', 'tplEdit', {id:''}) : '')}
@@ -3339,6 +3487,18 @@ const daysBetween = (a,b) => Math.round((parse(b) - parse(a)) / 864e5);
 
 /* ============ Form handlers ============ */
 const FORMS = {
+  async bGo(d, f){
+    const n = bNorm(d.u);
+    if (n.bad) { toast('Alamat tidak valid. Gunakan alamat yang diawali https://'); return; }
+    if (n.url !== undefined && !n.search) { BR.res = null; bGo(n.url); return; }
+    if (!G.ready) { toast('Pencarian file butuh connector Google di claude.ai. Tempel link lengkap (https://...) untuk membuka halaman.'); return; }
+    const q = n.search; BR.res = {q, files:[], state:'loading', err:null}; if (bUrl(bCur())) bGo(''); else render();
+    try { const pl = unwrap(await G.mcp.callTool(GD, 'search_files', {query:`trashed = false and title contains '${qEsc(q)}'`, pageSize:24, excludeContentSnippets:true}, {cache:false}));
+      if (!BR.res || BR.res.q !== q) return; BR.res.files = (Array.isArray(pl.files) ? pl.files : []).filter(x => x && x.id).map(gFileOf);
+      BR.res.files.forEach(x => { if (!G.files.some(y => y.id === x.id)) G.files.push(x); }); BR.res.state = 'ok';
+    } catch (e) { if (BR.res && BR.res.q === q) { BR.res.state = 'error'; BR.res.err = gErrInfo(e, GD); } }
+    if (me && ui.view === 'gws') render();
+  },
   login(d){
     const u = S.users.find(x => x.username.toLowerCase() === String(d.username).trim().toLowerCase());
     ui.loginUser = d.username;
@@ -3675,6 +3835,35 @@ const ACTS = {
   logUsage(d){ usageForm(d.c); },
   gTabMain(d){ G.tab = d.t; if (d.t === 'docs') G.doc = null; if (d.t === 'sheet') G.sh.open = false; render(); },
   gReload(){ gFiles(); },
+  bTop(d){ BR.top = d.v === 'list' ? 'list' : 'browser'; bSave(); render(); },
+  bTab(d, el){ if (BR.active === d.id) return; BR.active = d.id; bSave(); render(); },
+  bClose(d, el){ const i = BR.tabs.findIndex(t => t.id === d.id); if (i < 0) return; BR.tabs.splice(i, 1); gLiveDrop(d.id);
+    if (!BR.tabs.length) BR.tabs.push({id:'t' + Date.now().toString(36), hist:[''], pos:0, title:''});
+    if (BR.active === d.id) BR.active = (BR.tabs[i] || BR.tabs[i - 1] || BR.tabs[0]).id; bSave(); render(); },
+  bNew(){ bGo('', true); setTimeout(() => { const n = document.getElementById('b-hq'); if (n) n.focus(); }, 30); },
+  bBack(){ const t = bCur(); if (t.pos > 0) { t.pos--; t.title = bTitle(bUrl(t)); bSave(); render(); } },
+  bFwd(){ const t = bCur(); if (t.pos < t.hist.length - 1) { t.pos++; t.title = bTitle(bUrl(t)); bSave(); render(); } },
+  bReload(){ const t = bCur(); if (!bUrl(t)) { if (G.ready) gFiles(); return; } const f = LIVE.frames[t.id]; if (f) { const src = f.dataset.src; f.src = 'about:blank'; setTimeout(() => { f.src = src; }, 30); } },
+  bHomeGo(){ bGo(''); },
+  bStar(){ const t = bCur(); const u = bUrl(t); if (!u) return; const i = BR.marks.findIndex(m => m.url === u);
+    if (i >= 0) { BR.marks.splice(i, 1); toast('Bookmark dihapus'); } else { if (BR.marks.length >= 24) { toast('Maksimal 24 bookmark.'); return; } BR.marks.push({url:u, title:(t.title || bTitle(u)).slice(0, 80)}); toast('Halaman di-bookmark'); }
+    bSave(); render(); },
+  bMark(d){ const m = BR.marks[+d.i]; if (m) bGo(m.url); },
+  bUnmark(d){ BR.marks.splice(+d.i, 1); bSave(); render(); },
+  bClearRes(){ BR.res = null; render(); },
+  bOpenUrl(d){ const u = safeUrl(d.u); if (u) bOpenAnywhere(u); },
+  bOpenFile(d){ const f = gFile(d.id); if (!f) return; if (ui.view !== 'gws' || BR.top === 'list') bOpenAnywhere(bFileUrl(f)); else bGo(bFileUrl(f)); },
+  bDrive(){ G.path = []; G.q = ''; G.type = 'all'; BR.top = 'list'; G.tab = 'drive'; bSave(); if (!G.loaded) gFiles(); render(); },
+  bQuick(d){ BR.top = 'list'; bSave(); if (d.k === 'sheet') ACTS.gSheetGo({id:d.id}); else ACTS.gDocOpen({id:d.id}); },
+  async bCreate(d){
+    if (!G.mcp || G.busy) return; const sheet = d.k === 'sheet'; G.busy = true; toast(sheet ? 'Membuat spreadsheet baru...' : 'Membuat dokumen baru...');
+    try { const f = unwrap(await G.mcp.callTool(GD, 'create_file', {title: sheet ? 'Spreadsheet tanpa judul' : 'Dokumen tanpa judul', contentMimeType: sheet ? G_MIME.sheet : G_MIME.doc}));
+      const id = String(f.id || ''); G.busy = false; G.loaded = false; G.fState = 'idle';
+      if (!id) { toast('File dibuat, tetapi alamatnya tidak terbaca. Periksa Google Drive.'); return; }
+      G.files.unshift({id, title:String(f.title || (sheet ? 'Spreadsheet tanpa judul' : 'Dokumen tanpa judul')), mime: sheet ? G_MIME.sheet : G_MIME.doc, modified:'', url:safeUrl(f.viewUrl)});
+      logAct(`membuat ${sheet ? 'spreadsheet' : 'dokumen'} Google baru`); save(); bGo(gLiveUrl(sheet ? 'sheet' : 'doc', id));
+    } catch (e) { G.busy = false; const info = gErrInfo(e, GD); toast(info.msg + (e && ['server_unavailable','upstream_error','tool_error'].includes(e.code) ? ' File mungkin sudah terbuat; periksa Google Drive.' : '')); }
+  },
   gView(d){ gSetMode(d.k, d.v); render(); if (d.v === 'edit') setTimeout(gPoll, 50); },
   gMore(){ gFiles(true); },
   gReset(){ G.q = ''; G.type = 'all'; gFiles(); },
