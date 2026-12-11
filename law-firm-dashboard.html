@@ -777,6 +777,16 @@ body{font-size:14.5px}
 .mail-step small{font-size:12px;color:var(--muted)}
 #ml-body{font-family:var(--font-ui);font-size:13.5px;line-height:1.55}
 @media (max-width:640px){.mail-step{flex-wrap:wrap}.mail-step .acts,.mail-step>.btn{width:100%}}
+#g-live-host{position:absolute;z-index:3;display:none;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#fff;box-shadow:0 1px 2px rgba(16,24,40,.05)}
+#g-live-host iframe{width:100%;height:100%;border:0;display:block;background:#fff}
+.g-live-slot{height:max(560px,calc(100vh - 260px));height:max(560px,calc(100dvh - 260px));border:1px dashed var(--line);border-radius:12px;display:grid;place-items:center;background:var(--surface)}
+.g-live-foot{margin-top:10px;line-height:1.6}
+.g-livedot{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--ok);white-space:nowrap}
+.g-livedot::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor;animation:gpulse 1.8s infinite}
+@keyframes gpulse{0%{box-shadow:0 0 0 0 rgba(21,128,61,.45)}70%{box-shadow:0 0 0 7px rgba(21,128,61,0)}100%{box-shadow:0 0 0 0 rgba(21,128,61,0)}}
+@media (prefers-reduced-motion:reduce){.g-livedot::before{animation:none}}
+.g-modeseg button{white-space:nowrap}
+@media (max-width:640px){.g-live-slot{height:max(480px,calc(100dvh - 300px))}}
 </style>
 
 <div id="root"></div>
@@ -2162,7 +2172,13 @@ function gDriveTab(){
   const types = Object.entries(G_TYPES).map(([k, v]) => `<option value="${k}" ${G.type === k ? 'selected' : ''}>${v}</option>`).join('');
   const crumbs = `<div class="g-crumbs"><button class="btn sm ghost" data-act="gCrumb" data-i="-1">${ic('folder')}Drive saya</button>${G.path.map((p, i) => `<span class="sub">/</span><button class="btn sm ghost" data-act="gCrumb" data-i="${i}">${esc(p.title)}</button>`).join('')}</div>`;
   const title = G.q.trim() || G.type !== 'all' ? 'Hasil pencarian' : G.path.length ? 'Isi folder' : 'File terbaru di Google Drive Anda';
-  return `<form class="toolbar" data-form="gSearch"><div class="search">${ic('search')}<input id="g-q" name="q" placeholder="${G.path.length ? 'Cari di folder ini' : 'Cari nama file di Google Drive'}" value="${esc(G.q)}" aria-label="Cari file"></div>
+  const dseg = `<div class="toolbar">${gModeSeg('drive', [['list', 'Daftar'], ['live', 'Tampilan Drive (live)']])}<span class="grow"></span>${gMode('drive') === 'live' ? '<span class="g-livedot">Live dari Google Drive</span>' : ''}</div>`;
+  if (gMode('drive') === 'live') {
+    const cur = G.path[G.path.length - 1];
+    const folders = G.files.filter(f => gKind(f.mime) === 'folder');
+    return dseg + crumbs + (cur ? gLiveSlot('folder', cur.id) : `<section class="panel"><div class="panel-b" style="padding:20px"><div class="strong" style="margin-bottom:6px">Pilih folder untuk ditampilkan secara live</div><p class="sub" style="margin:0 0 12px">Tampilan live Google Drive menampilkan isi satu folder. ${folders.length ? 'Pilih salah satu folder berikut:' : 'Buka mode <b>Daftar</b>, lalu klik sebuah folder.'}</p>${folders.length ? `<div style="display:flex;gap:8px;flex-wrap:wrap">${folders.map(f => btn(ic('folder') + esc(f.title), 'gFolder', {id:f.id, t:f.title})).join('')}</div>` : ''}</div></section>`);
+  }
+  return dseg + `<form class="toolbar" data-form="gSearch"><div class="search">${ic('search')}<input id="g-q" name="q" placeholder="${G.path.length ? 'Cari di folder ini' : 'Cari nama file di Google Drive'}" value="${esc(G.q)}" aria-label="Cari file"></div>
     <select id="g-type" name="type" style="width:auto" aria-label="Jenis file">${types}</select><button class="btn primary" type="submit">${ic('search')}Cari</button>${G.q || G.type !== 'all' ? `<button type="button" class="btn" data-act="gReset">Hapus filter</button>` : ''}</form>
   ${crumbs}
   ${G.fState === 'error' ? gErrBox(G.fErr, 'gReload') : ''}
@@ -2222,6 +2238,51 @@ function docHtml(content, lists, ctr, editable, paras, top){
 }
 const flatTabs = tabs => (tabs || []).flatMap(t => [{id:(t.tabProperties || {}).tabId || '', title:(t.tabProperties || {}).title || 'Tab', body:(t.documentTab || {}).body || {content:[]}, lists:(t.documentTab || {}).lists || {}}, ...flatTabs(t.childTabs)]);
 function docTabOf(D){ const d = D.data || {}; const tabs = flatTabs(d.tabs); if (!tabs.length) return {id:'', title:'', body:d.body || {content:[]}, lists:d.lists || {}, all:[]}; const t = tabs.find(x => x.id === D.tabId) || tabs[0]; return {...t, all:tabs}; }
+/* Tampilan live: editor Google asli di dalam aplikasi + sinkron otomatis editor cepat */
+const GV = (() => { try { return JSON.parse(localStorage.getItem('bhp-gview') || '{}') || {}; } catch (e) { return {}; } })();
+const gMode = k => GV[k] || (k === 'drive' ? 'list' : 'live');
+function gSetMode(k, v){ GV[k] = v; try { localStorage.setItem('bhp-gview', JSON.stringify(GV)); } catch (e) {} }
+const gLiveUrl = (kind, id) => kind === 'doc' ? `https://docs.google.com/document/d/${encodeURIComponent(id)}/edit` : kind === 'sheet' ? `https://docs.google.com/spreadsheets/d/${encodeURIComponent(id)}/edit` : `https://drive.google.com/embeddedfolderview?id=${encodeURIComponent(id)}#list`;
+const gOpenUrl = (kind, id) => kind === 'folder' ? `https://drive.google.com/drive/folders/${encodeURIComponent(id)}` : gLiveUrl(kind, id);
+function gModeSeg(k, opts){ return `<div class="seg g-modeseg" role="tablist" aria-label="Mode tampilan">${opts.map(([v, l]) => `<button class="${gMode(k) === v ? 'on' : ''}" data-act="gView" data-k="${k}" data-v="${v}">${l}</button>`).join('')}</div>`; }
+function gLiveSlot(kind, id){
+  return `<div class="g-live-slot" id="g-live-slot" data-src="${esc(gLiveUrl(kind, id))}"><div class="sub">Memuat tampilan Google...</div></div>
+  <div class="g-live-foot sub">Ini tampilan ${kind === 'folder' ? 'Google Drive' : kind === 'sheet' ? 'Google Sheets' : 'Google Docs'} yang asli dengan semua fiturnya${kind === 'folder' ? '' : ' (format, komentar, saran, riwayat versi, berbagi)'}. Perubahan langsung tersimpan di Google dan terlihat live oleh rekan yang membuka file yang sama. Tampilan ini memakai akun Google yang sedang login di browser Anda. Kalau area di atas kosong, meminta login terus, atau muncul pesan "menolak tersambung", browser atau Google memblokir tampilan tertanam: klik <a href="${esc(gOpenUrl(kind, id))}" target="_blank" rel="noopener noreferrer" data-act="extLink">Buka di tab baru</a>${kind === 'folder' ? ' atau kembali ke mode <b>Daftar</b>' : ' atau pakai mode <b>Editor cepat</b>'}.</div>`;
+}
+const LIVE = {host:null, src:''};
+function gLiveSync(){
+  const slot = me && ui.view === 'gws' ? document.getElementById('g-live-slot') : null;
+  if (!slot) { if (LIVE.host) LIVE.host.style.display = 'none'; return; }
+  if (!LIVE.host) { const h = document.createElement('div'); h.id = 'g-live-host'; h.innerHTML = '<iframe title="Tampilan Google Workspace" allow="clipboard-read; clipboard-write; fullscreen" allowfullscreen></iframe>'; document.body.appendChild(h); LIVE.host = h; }
+  const src = slot.dataset.src; const fr = LIVE.host.firstChild; if (LIVE.src !== src) { LIVE.src = src; fr.src = src; }
+  const r = slot.getBoundingClientRect(); const st = LIVE.host.style;
+  st.display = 'block'; st.left = (r.left + window.scrollX) + 'px'; st.top = (r.top + window.scrollY) + 'px'; st.width = r.width + 'px'; st.height = r.height + 'px';
+}
+setInterval(gLiveSync, 400); window.addEventListener('resize', gLiveSync);
+const nowHMS = () => new Date().toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit', second:'2-digit'});
+function gStamp(){ const el = document.getElementById('g-live-stamp'); if (el) el.textContent = `Live · dicek ${nowHMS()}`; }
+async function gPoll(){
+  if (!G.ready || G.polling || document.hidden || !me || ui.view !== 'gws') return;
+  if (document.querySelector('.view .d-edit, .view .g-cell-in') || (document.getElementById('gd-new') || {}).value) return;
+  G.polling = true;
+  try {
+    const D = G.doc;
+    if (G.tab === 'docs' && D && D.data && D.state === 'ok' && !D.saving && gMode('doc') === 'edit') {
+      const id = D.id; const d = unwrap(await G.mcp.callTool(GDOC, 'read_doc', {documentId:id}, {cache:false}));
+      if (G.doc === D && !D.saving) { const rev = String(d.revisionId || '');
+        if (rev && rev !== D.rev) { D.data = d; D.rev = rev; D.title = String(d.title || D.title); D.status = `Diperbarui otomatis dari Google Docs pukul ${nowHM()}`; gRefresh(); } }
+    } else if (G.tab === 'sheet' && G.sh.open && G.sh.values && G.sh.state === 'ok' && gMode('sheet') === 'edit') {
+      const sh = G.sh, id = sh.id, tab = sh.tab;
+      const p2 = unwrap(await G.mcp.callTool(GS, 'get_values', {spreadsheetId:id, range:`${qTab(tab)}!A1:Z300`}, {cache:false}));
+      const vals = (Array.isArray(p2.values) ? p2.values : []).map(row => (Array.isArray(row) ? row : []).map(c => c == null ? '' : String(c)));
+      const norm = a => JSON.stringify(a.map(r => { r = r.slice(); while (r.length && r[r.length - 1] === '') r.pop(); return r; }).reduceRight((acc, r) => acc.length || r.length ? [r, ...acc] : acc, []));
+      if (sh.id === id && sh.tab === tab && !document.querySelector('.view .g-cell-in, .g-grid td.saving') && norm(vals) !== norm(sh.values)) { sh.values = vals; sh.status = `Diperbarui otomatis dari Google Sheets pukul ${nowHM()}`; gRefresh(); }
+    }
+  } catch (e) {}
+  G.polling = false; gStamp();
+}
+setInterval(gPoll, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) gPoll(); });
 async function gDocLoad(id, keep){
   if (!G.mcp) return;
   const prev = G.doc && G.doc.id === id ? G.doc : null;
@@ -2250,12 +2311,16 @@ async function gDocWrite(requests, okMsg){
 const tabLoc = (o, tabId) => tabId ? {...o, tabId} : o;
 function gDocEditor(){
   const D = G.doc;
-  if (D.state === 'error' && !D.data) return `<div class="toolbar">${btn(ic('left') + 'Kembali', 'gDocBack')}</div>${gErrBox(D.err, 'gDocReload')}`;
+  if (gMode('doc') === 'live') {
+    return `<div class="g-docbar"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">${btn(ic('left') + 'Kembali', 'gDocBack')}<div style="min-width:0"><div class="strong" style="font-size:16px;overflow-wrap:anywhere">${esc(D.title === 'Memuat dokumen...' ? 'Google Docs' : D.title)}</div><div class="g-livedot">Live · editor Google Docs asli</div></div></div>
+    <div class="acts" style="flex-wrap:wrap">${gModeSeg('doc', [['live', 'Tampilan Google (live)'], ['edit', 'Editor cepat']])}<a class="btn sm" href="${esc(gOpenUrl('doc', D.id))}" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Buka di tab baru</a>${me.role !== 'mp' ? btn(ic('link') + 'Tautkan', 'gLink', {id:D.id}) : ''}</div></div>${gLiveSlot('doc', D.id)}`;
+  }
+  if (D.state === 'error' && !D.data) return `<div class="toolbar">${btn(ic('left') + 'Kembali', 'gDocBack')}${gModeSeg('doc', [['live', 'Tampilan Google (live)'], ['edit', 'Editor cepat']])}</div>${gErrBox(D.err, 'gDocReload')}`;
   if (!D.data) return `<div class="toolbar">${btn(ic('left') + 'Kembali', 'gDocBack')}</div><section class="panel">${empty('Memuat dokumen dari Google Docs...')}</section>`;
   const T = docTabOf(D); const paras = {}; const body = docHtml(T.body.content, T.lists, {}, true, paras, true); D.paras = paras; D.tabId = T.id;
   const url = `https://docs.google.com/document/d/${D.id}/edit`;
-  return `<div class="g-docbar"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">${btn(ic('left') + 'Kembali', 'gDocBack')}<div style="min-width:0"><div class="strong" style="font-size:16px;overflow-wrap:anywhere">${esc(D.title)}</div><div class="sub" id="gd-status">${esc(D.status || 'Tersambung ke Google Docs')}</div></div></div>
-    <div class="acts" style="flex-wrap:wrap">${T.all.length > 1 ? `<select id="gd-tab" aria-label="Tab dokumen" style="width:auto">${T.all.map(t => `<option value="${esc(t.id)}" ${t.id === T.id ? 'selected' : ''}>${esc(t.title)}</option>`).join('')}</select>` : ''}
+  return `<div class="g-docbar"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">${btn(ic('left') + 'Kembali', 'gDocBack')}<div style="min-width:0"><div class="strong" style="font-size:16px;overflow-wrap:anywhere">${esc(D.title)}</div><div class="sub" id="gd-status">${esc(D.status || 'Tersambung ke Google Docs')}</div><div class="g-livedot" id="g-live-stamp">Live · sinkron otomatis tiap 15 detik</div></div></div>
+    <div class="acts" style="flex-wrap:wrap">${gModeSeg('doc', [['live', 'Tampilan Google (live)'], ['edit', 'Editor cepat']])}${T.all.length > 1 ? `<select id="gd-tab" aria-label="Tab dokumen" style="width:auto">${T.all.map(t => `<option value="${esc(t.id)}" ${t.id === T.id ? 'selected' : ''}>${esc(t.title)}</option>`).join('')}</select>` : ''}
     <label class="g-sugg"><input type="checkbox" id="gd-sugg" ${D.suggest ? 'checked' : ''}> Mode saran</label>${btn(ic('search') + 'Cari & ganti', 'gReplace')}${btn(ic('refresh') + 'Muat ulang', 'gDocReload')}<a class="btn sm" href="${url}" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Buka di Google</a>${me.role !== 'mp' ? btn(ic('link') + 'Tautkan', 'gLink', {id:D.id}) : ''}</div></div>
   <div class="note" style="margin-bottom:12px">Klik paragraf mana pun untuk mengetik langsung. Perubahan tersimpan ke Google Docs saat Anda klik di luar kotak atau menekan Ctrl+Enter. Tekan Esc untuk batal.${D.suggest ? ' <b>Mode saran aktif:</b> perubahan masuk sebagai saran (suggestion) di Google Docs.' : ''}</div>
   <div class="d-paper ${D.saving ? 'saving' : ''}">${body}</div>
@@ -2308,8 +2373,13 @@ async function gSheetOpen(id, tab){
 }
 function gSheetEditor(){
   const sh = G.sh; const v = sh.values || [];
-  const top = `<div class="g-docbar"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">${btn(ic('left') + 'Kembali', 'gSheetBack')}<div style="min-width:0"><div class="strong" style="font-size:16px;overflow-wrap:anywhere">${esc(sh.title)}</div><div class="sub" id="gs-status">${esc(sh.status || 'Tersambung ke Google Sheets')}</div></div></div>
-    <div class="acts" style="flex-wrap:wrap">${btn(ic('refresh') + 'Muat ulang', 'gSheetReload')}<a class="btn sm" href="https://docs.google.com/spreadsheets/d/${esc(sh.id)}/edit" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Buka di Google</a>${me.role !== 'mp' ? btn(ic('link') + 'Tautkan', 'gLink', {id:sh.id}) : ''}</div></div>`;
+  const seg = gModeSeg('sheet', [['live', 'Tampilan Google (live)'], ['edit', 'Editor cepat']]);
+  if (gMode('sheet') === 'live') {
+    return `<div class="g-docbar"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">${btn(ic('left') + 'Kembali', 'gSheetBack')}<div style="min-width:0"><div class="strong" style="font-size:16px;overflow-wrap:anywhere">${esc(sh.title === 'Memuat spreadsheet...' ? 'Google Sheets' : sh.title)}</div><div class="g-livedot">Live · editor Google Sheets asli</div></div></div>
+    <div class="acts" style="flex-wrap:wrap">${seg}<a class="btn sm" href="${esc(gOpenUrl('sheet', sh.id))}" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Buka di tab baru</a>${me.role !== 'mp' ? btn(ic('link') + 'Tautkan', 'gLink', {id:sh.id}) : ''}</div></div>${gLiveSlot('sheet', sh.id)}`;
+  }
+  const top = `<div class="g-docbar"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;min-width:0">${btn(ic('left') + 'Kembali', 'gSheetBack')}<div style="min-width:0"><div class="strong" style="font-size:16px;overflow-wrap:anywhere">${esc(sh.title)}</div><div class="sub" id="gs-status">${esc(sh.status || 'Tersambung ke Google Sheets')}</div><div class="g-livedot" id="g-live-stamp">Live · sinkron otomatis tiap 15 detik</div></div></div>
+    <div class="acts" style="flex-wrap:wrap">${seg}${btn(ic('refresh') + 'Muat ulang', 'gSheetReload')}<a class="btn sm" href="https://docs.google.com/spreadsheets/d/${esc(sh.id)}/edit" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Buka di Google</a>${me.role !== 'mp' ? btn(ic('link') + 'Tautkan', 'gLink', {id:sh.id}) : ''}</div></div>`;
   if (sh.state === 'error' && !sh.values) return top + gErrBox(sh.err, 'gSheetReload');
   if (!sh.values) return top + `<section class="panel">${empty('Memuat spreadsheet...')}</section>`;
   const cols = Math.min(Math.max(...v.map(r => r.length), 0) + 1, 26), rows = Math.min(v.length + 1, 301);
@@ -3605,6 +3675,7 @@ const ACTS = {
   logUsage(d){ usageForm(d.c); },
   gTabMain(d){ G.tab = d.t; if (d.t === 'docs') G.doc = null; if (d.t === 'sheet') G.sh.open = false; render(); },
   gReload(){ gFiles(); },
+  gView(d){ gSetMode(d.k, d.v); render(); if (d.v === 'edit') setTimeout(gPoll, 50); },
   gMore(){ gFiles(true); },
   gReset(){ G.q = ''; G.type = 'all'; gFiles(); },
   gFolder(d){ G.path.push({id:d.id, title:d.t}); G.q = ''; G.type = 'all'; gFiles(); },
@@ -3684,7 +3755,7 @@ Object.keys(OPEN).forEach(k => { if (!ACTS[k]) ACTS[k] = d => OPEN[k](d); });
 
 /* ============ Events & render ============ */
 const root = document.getElementById('root');
-function render(){ root.innerHTML = me ? renderApp() : renderLogin(); if (me && ui.view === 'chat') postChat(); }
+function render(){ root.innerHTML = me ? renderApp() : renderLogin(); if (me && ui.view === 'chat') postChat(); gLiveSync(); }
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
