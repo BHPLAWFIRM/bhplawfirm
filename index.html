@@ -224,6 +224,14 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn.primary:hover{filter:brightness(1.08)}
 .btn.danger{color:var(--bad)}
+.g-status{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.g-doc{white-space:pre-wrap;max-height:60vh;overflow:auto;font-size:13.5px;line-height:1.6;background:var(--bg,#f7f8fb);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.g-name{display:flex;align-items:center;gap:10px;min-width:0}
+.g-name .ic{flex:none;width:20px;height:20px}
+.g-name .t{font-weight:600;overflow-wrap:anywhere}
+.g-ic-doc{color:#2f6fde}.g-ic-sheet{color:#1e8e4e}.g-ic-pdf{color:#c0392b}.g-ic-folder{color:#b7861f}.g-ic-other{color:var(--muted)}
+.g-sheet td,.g-sheet th{white-space:pre-wrap;max-width:280px}
+.g-err{border:1px solid #f3c7c2;background:#fff6f5;border-radius:12px;padding:12px 14px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .tl-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px}
 .tl-meta .btn{padding:4px 8px;font-size:12px}
 .del-box{border:1px solid #f3c7c2;background:#fff6f5;border-radius:12px;padding:12px 14px}
@@ -890,6 +898,9 @@ const logAct = text => { S.log.unshift({t:Date.now(), who:me.id, text}); S.log =
 
 /* ============ Icons ============ */
 const P = {
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+  grid:'<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/>',
+  ext:'<path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
   home:'<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   briefcase:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M3 13h18"/>',
   check:'<rect x="3" y="3" width="18" height="18" rx="3"/><path d="m8 12 3 3 5-6"/>',
@@ -990,6 +1001,7 @@ const PAGE_DESC = {
   tracking:'Status penanganan terkini dan langkah selanjutnya setiap perkara',
   proposals:'Draft proposal per jasa hukum dan riwayat proposal yang dikirim',
   email:'Susun email dari data dashboard, kirim lewat email kantor, dan catat riwayatnya',
+  gws:'Buka Google Drive, Docs, dan Spreadsheet Anda langsung dari dashboard',
   retainer:'Pemakaian kuota jasa hukum klien retainer per bulan',
   tasks:'Tugas tim, dari belum mulai sampai selesai',
   calendar:'Jadwal sidang, rapat, dan tenggat',
@@ -1016,6 +1028,7 @@ const NAV = [
   ['tracking','Tracking Perkara','pulse',['associate','ma','mp'],'kerja'],
   ['proposals','Proposal Jasa Hukum','file',['associate','ma','mp'],'kerja'],
   ['email','Email Kantor','mail',['associate','ma','mp'],'kerja'],
+  ['gws','Google Workspace','folder',['associate','ma','mp'],'kerja'],
   ['retainer','Kuota Retainer','gauge',['associate','ma','mp'],'kerja'],
   ['tasks','Tugas','check',['associate','ma'],'kerja'],
   ['calendar','Kalender & Sidang','calendar',['associate','ma','mp'],'kerja'],
@@ -1825,9 +1838,133 @@ VIEWS.documents = () => {
   list.sort((a,b) => b.date.localeCompare(a.date));
   return `<div class="toolbar"><div class="field" style="flex-direction:row;align-items:center;gap:8px"><label for="f-doc">Perkara</label><select id="f-doc" data-filter="docMatter" style="width:auto;max-width:70vw"><option value="all">Semua perkara</option>${myMatters().map(m => `<option value="${m.id}" ${ui.docMatter === m.id ? 'selected' : ''}>${esc(m.title)}</option>`).join('')}</select></div><span class="grow"></span><button class="btn primary" data-act="upload">${ic('upload')}Unggah dokumen</button></div>
   <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Nama berkas</th><th>Jenis</th><th>Perkara</th><th>Versi</th><th>Diunggah oleh</th><th>Tanggal</th></tr></thead><tbody>
-  ${list.map(d => `<tr><td style="min-width:240px"><span class="person">${ic('file')}<span class="strong">${esc(d.name)}</span></span></td><td>${pill(d.type)}</td><td style="min-width:180px">${esc(matter(d.matterId).title)}</td><td class="mono">v${d.version}</td><td><span class="person">${av(d.by)}<span>${esc(user(d.by)?.short || '')}</span></span></td><td class="num">${fDate(d.date)}</td></tr>`).join('') || emptyRow(6, 'Belum ada dokumen untuk perkara ini.')}
+  ${list.map(d => `<tr><td style="min-width:240px"><span class="person">${ic('file')}${safeUrl(d.url) ? `<a class="strong" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer">${esc(d.name)} ${ic('ext')}</a>` : `<span class="strong">${esc(d.name)}</span>`}</span></td><td>${pill(d.type)}</td><td style="min-width:180px">${esc(matter(d.matterId).title)}</td><td class="mono">v${d.version}</td><td><span class="person">${av(d.by)}<span>${esc(user(d.by)?.short || '')}</span></span></td><td class="num">${fDate(d.date)}</td></tr>`).join('') || emptyRow(6, 'Belum ada dokumen untuk perkara ini.')}
   </tbody></table></div></section>`;
 };
+
+/* ---- Google Workspace (via claude.ai connectors) ---- */
+const GD = 'Google Drive', GS = 'Google Sheets';
+const G = {mcp:null, ready:false, checked:false, tab:'drive', q:'', type:'all', files:[], next:null, fState:'idle', fErr:null, loaded:false,
+  sh:{id:'', title:'', tabs:[], tab:'', values:null, state:'idle', err:null}, created:null, busy:false};
+const G_TYPES = {all:'Semua', doc:'Google Docs', sheet:'Spreadsheet', pdf:'PDF', folder:'Folder'};
+const G_MIME = {doc:'application/vnd.google-apps.document', sheet:'application/vnd.google-apps.spreadsheet', pdf:'application/pdf', folder:'application/vnd.google-apps.folder'};
+const gKind = m => m === G_MIME.doc ? 'doc' : m === G_MIME.sheet ? 'sheet' : m === G_MIME.pdf ? 'pdf' : m === G_MIME.folder ? 'folder' : 'other';
+const gKindLabel = {doc:'Google Docs', sheet:'Spreadsheet', pdf:'PDF', folder:'Folder', other:'File'};
+const gIcon = k => `<span class="g-ic-${k}">${ic(k === 'sheet' ? 'grid' : k === 'folder' ? 'folder' : 'file')}</span>`;
+function gRefresh(){ if (me && ui.view === 'gws') { const a = document.activeElement; const id = a && a.id; render(); if (id) { const n = document.getElementById(id); if (n) n.focus(); } } }
+async function gInit(){
+  try { G.mcp = window.claude && window.claude.use ? await window.claude.use('mcp') : null; } catch (e) { G.mcp = null; }
+  G.ready = !!G.mcp; G.checked = true;
+  try { const last = JSON.parse(store.get('bhp-gws-sheet') || 'null'); if (last && last.id) G.sh.id = String(last.id); } catch (e) {}
+  gRefresh();
+}
+function gErrInfo(e, server){
+  const code = e && e.code; const name = server || GD;
+  if (code === 'server_not_connected' || code === 'selection_required' || code === 'server_not_found') return {msg:`${name} belum terhubung ke akun claude.ai Anda. Tambahkan lewat Settings → Connectors di claude.ai, lalu muat ulang halaman ini.`};
+  if (code === 'needs_reauth') return {msg:`Sambungan ${name} sudah kedaluwarsa. Sambungkan ulang lewat Settings → Connectors di claude.ai.`};
+  if (code === 'not_in_manifest' || code === 'approval_required' || code === 'consent_required') return {msg:`Dashboard ini belum diizinkan mengakses ${name}.`, retry:'Izinkan akses'};
+  if (code === 'blocked_by_policy') return {msg:`Akses ${name} diblokir oleh kebijakan organisasi Anda.`};
+  if (code === 'not_granted' || code === 'capability_disabled' || code === 'capability_removed') return {msg:'Integrasi Google tidak tersedia di tampilan ini.'};
+  if (code === 'tool_error') { let m = String(e.message || ''); if (/^\s*[{[]/.test(m)) m = ''; return {msg:`${name} menolak permintaan ini${m ? ': ' + m.slice(0, 200) : '. Periksa link atau akses file Anda.'}`, retry:'Coba lagi'}; }
+  return {msg:`${name} sedang tidak dapat dihubungi. Coba beberapa saat lagi.`, retry:'Coba lagi'};
+}
+const gErrBox = (err, act, data) => `<div class="g-err">${ic('info')}<span style="flex:1;min-width:200px">${esc(err.msg)}</span>${err.retry && act ? btn(err.retry, act, data || {}, 'primary') : ''}</div>`;
+async function gFiles(more){
+  if (!G.mcp || G.fState === 'loading') return;
+  G.fState = 'loading'; G.fErr = null; if (!more) { G.files = []; G.next = null; } gRefresh();
+  const q = G.q.trim(); const t = G.type;
+  try {
+    let tool, input;
+    if (!q && t === 'all') { tool = 'list_recent_files'; input = {pageSize:25, excludeContentSnippets:true}; }
+    else {
+      const parts = ['trashed = false'];
+      if (q) parts.push(`title contains '${q.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`);
+      if (t !== 'all') parts.push(`mimeType = '${G_MIME[t]}'`);
+      tool = 'search_files'; input = {query:parts.join(' and '), pageSize:25, excludeContentSnippets:true}; if (!q) input.orderBy = 'modifiedTime desc';
+    }
+    if (more && G.next) input.pageToken = G.next;
+    const r = await G.mcp.callTool(GD, tool, input, {cache:false});
+    const pl = r && r.payload && typeof r.payload === 'object' ? r.payload : {};
+    const files = (Array.isArray(pl.files) ? pl.files : []).filter(f => f && f.id).map(f => ({id:String(f.id), title:String(f.title || f.name || 'Tanpa judul'), mime:String(f.mimeType || ''), modified:String(f.modifiedTime || ''), url:safeUrl(f.viewUrl)}));
+    G.files = more ? G.files.concat(files.filter(f => !G.files.some(x => x.id === f.id))) : files;
+    G.next = typeof pl.nextPageToken === 'string' && files.length ? pl.nextPageToken : null; G.fState = 'ok'; G.loaded = true;
+  } catch (e) { G.fState = 'error'; G.fErr = gErrInfo(e, GD); }
+  gRefresh();
+}
+const gWhen = iso => { if (!iso) return '-'; const d = new Date(iso); if (isNaN(d)) return '-'; return d.toLocaleDateString('id-ID', {day:'numeric', month:'short', year:'numeric'}) + ', ' + d.toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}); };
+const sheetIdOf = v => { v = String(v || '').trim(); const m = v.match(/\/spreadsheets\/d\/([A-Za-z0-9_-]{10,})/); if (m) return m[1]; return /^[A-Za-z0-9_-]{20,}$/.test(v) ? v : ''; };
+const qTab = t => `'${String(t).replace(/'/g, "''")}'`;
+async function gSheetOpen(id, tab){
+  if (!G.mcp) return; const sh = G.sh;
+  sh.id = id; sh.state = 'loading'; sh.err = null; gRefresh();
+  try {
+    if (!tab || sh.idLoaded !== id) {
+      const r = await G.mcp.callTool(GS, 'get_spreadsheet', {spreadsheetId:id, fields:['properties.title', 'sheets.properties.title']}, {cache:false});
+      const pl = r && r.payload && typeof r.payload === 'object' ? r.payload : {};
+      sh.title = String(pl.properties?.title || 'Spreadsheet'); sh.tabs = (Array.isArray(pl.sheets) ? pl.sheets : []).map(x => String(x?.properties?.title || '')).filter(Boolean);
+      sh.idLoaded = id; if (!tab || !sh.tabs.includes(tab)) tab = sh.tabs[0] || 'Sheet1';
+    }
+    sh.tab = tab;
+    const r2 = await G.mcp.callTool(GS, 'get_values', {spreadsheetId:id, range:`${qTab(tab)}!A1:Z300`}, {cache:false});
+    const p2 = r2 && r2.payload && typeof r2.payload === 'object' ? r2.payload : {};
+    const vals = Array.isArray(p2.values) ? p2.values : Array.isArray(p2.valueRange?.values) ? p2.valueRange.values : [];
+    sh.values = vals.map(row => (Array.isArray(row) ? row : []).map(c => c == null ? '' : String(c)));
+    sh.state = 'ok'; try { store.set('bhp-gws-sheet', JSON.stringify({id})); } catch (e) {}
+  } catch (e) { sh.state = 'error'; sh.err = gErrInfo(e, GS); }
+  gRefresh();
+}
+function gUnavailable(){
+  return `<section class="panel"><div class="panel-b" style="padding:22px">
+    <div class="strong" style="font-size:16px;margin-bottom:6px">Integrasi Google hanya berjalan di claude.ai</div>
+    <p class="sub" style="line-height:1.6;margin:0">Fitur ini memakai connector Google Drive dan Google Sheets dari akun claude.ai masing-masing pengguna. Buka dashboard ini lewat link artifact di claude.ai, lalu pastikan Google Drive dan Google Sheets sudah terhubung di <b>Settings → Connectors</b>.</p>
+  </div></section>`;
+}
+function gDriveTab(){
+  const types = Object.entries(G_TYPES).map(([k, v]) => `<option value="${k}" ${G.type === k ? 'selected' : ''}>${v}</option>`).join('');
+  const title = G.q.trim() || G.type !== 'all' ? 'Hasil pencarian' : 'File terbaru di Google Drive Anda';
+  const rows = G.files.map(f => { const k = gKind(f.mime);
+    return `<tr><td style="min-width:240px"><div class="g-name">${gIcon(k)}<span class="t">${esc(f.title)}</span></div></td><td>${gKindLabel[k]}</td><td class="num" style="white-space:nowrap">${gWhen(f.modified)}</td><td><div class="acts">${f.url ? `<a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${ic('ext')}Buka</a>` : ''}${k !== 'folder' ? btn(ic('eye') + 'Pratinjau', 'gPreview', {id:f.id}) : ''}${me.role !== 'mp' && f.url ? btn(ic('link') + 'Tautkan', 'gLink', {id:f.id}) : ''}</div></td></tr>`; }).join('');
+  return `<form class="toolbar" data-form="gSearch"><div class="search">${ic('search')}<input id="g-q" name="q" placeholder="Cari nama file di Google Drive" value="${esc(G.q)}" aria-label="Cari file"></div>
+    <select id="g-type" name="type" style="width:auto" aria-label="Jenis file">${types}</select><button class="btn primary" type="submit">${ic('search')}Cari</button>${G.q || G.type !== 'all' ? `<button type="button" class="btn" data-act="gReset">Tampilkan file terbaru</button>` : ''}</form>
+  ${G.fState === 'error' ? gErrBox(G.fErr, 'gReload') : ''}
+  ${panel(title, `<div class="tbl-wrap"><table><thead><tr><th>Nama file</th><th>Jenis</th><th>Terakhir diubah</th><th></th></tr></thead><tbody>
+    ${rows || emptyRow(4, G.fState === 'loading' ? 'Memuat file dari Google Drive...' : G.fState === 'error' ? 'File belum dapat dimuat.' : G.loaded ? 'Tidak ada file yang cocok.' : 'Klik Muat ulang untuk menampilkan file.')}
+  </tbody></table></div>${G.next ? `<div class="panel-b" style="border-top:1px solid var(--line);text-align:center">${btn(G.fState === 'loading' ? 'Memuat...' : 'Muat lebih banyak', 'gMore', {}, 'ghost')}</div>` : ''}`, btn(ic('refresh') + 'Muat ulang', 'gReload'))}`;
+}
+function gSheetTab(){
+  const sh = G.sh; const v = sh.values || [];
+  const head = v[0] || []; const body = v.slice(1); const cols = Math.max(head.length, ...body.map(r => r.length), 0);
+  const H = Array.from({length:cols}, (_, i) => head[i] || `Kolom ${i + 1}`);
+  const table = sh.state === 'ok' ? (cols ? `<div class="tbl-wrap"><table class="g-sheet"><thead><tr>${H.map(h => `<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${H.map((_, i) => `<td>${esc(r[i] || '')}</td>`).join('')}</tr>`).join('') || emptyRow(cols + 1, 'Belum ada baris data di bawah judul kolom.')}</tbody></table></div>` : empty('Sheet ini masih kosong.')) : '';
+  return `<form class="toolbar" data-form="gSheet"><div class="search" style="flex:1;min-width:240px">${ic('link')}<input id="g-sheet" name="link" placeholder="Tempel link Google Spreadsheet" value="${esc(sh.id ? 'https://docs.google.com/spreadsheets/d/' + sh.id + '/edit' : '')}" aria-label="Link spreadsheet" required></div><button class="btn primary" type="submit">${ic('grid')}Buka spreadsheet</button></form>
+  ${sh.state === 'error' ? gErrBox(sh.err, 'gSheetReload') : ''}
+  ${sh.state === 'loading' ? `<section class="panel">${empty('Memuat spreadsheet...')}</section>` : ''}
+  ${sh.state === 'ok' ? panel(esc(sh.title) + (sh.tab ? ` <span class="sub" style="font-weight:400">· ${esc(sh.tab)} · ${body.length} baris</span>` : ''),
+    `${sh.tabs.length > 1 ? `<div class="panel-b" style="padding-bottom:0"><div class="seg" role="tablist">${sh.tabs.map(t => `<button class="${t === sh.tab ? 'on' : ''}" data-act="gTab" data-t="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>` : ''}${table}`,
+    `<a class="btn sm" href="https://docs.google.com/spreadsheets/d/${esc(sh.id)}/edit" target="_blank" rel="noopener noreferrer">${ic('ext')}Buka di Google</a>${btn(ic('refresh') + 'Muat ulang', 'gSheetReload')}${me.role !== 'mp' && cols ? btn(ic('plus') + 'Tambah baris', 'gAddRow', {}, 'primary') : ''}`) : ''}
+  ${sh.state === 'idle' ? `<section class="panel">${empty('Tempel link Google Spreadsheet di atas untuk menampilkan isinya. Baris pertama dianggap sebagai judul kolom.')}</section>` : ''}`;
+}
+function gNewTab(){
+  const c = G.created;
+  return `<section class="panel"><div class="panel-b"><form class="form" data-form="gCreate" style="max-width:560px">
+    <div class="field"><label for="g-ntitle">Judul file</label><input id="g-ntitle" name="title" required maxlength="200" placeholder="mis. Draft Gugatan PT Contoh"></div>
+    <div class="field"><label for="g-nkind">Jenis</label><select id="g-nkind" name="kind"><option value="doc">Google Docs (dokumen)</option><option value="sheet">Google Spreadsheet</option></select></div>
+    <div class="note">File baru dibuat di Google Drive milik akun Anda sendiri, lalu bisa ditautkan ke perkara.</div>
+    <div class="form-foot" style="padding-top:0"><button class="btn primary" type="submit" ${G.busy ? 'disabled' : ''}>${ic('plus')}${G.busy ? 'Membuat...' : 'Buat file'}</button></div></form>
+    ${c && c.err ? gErrBox(c.err) : ''}
+    ${c && c.file ? `<div class="g-err" style="border-color:#bfe3cc;background:#f3fbf6;margin-top:12px">${gIcon(gKind(c.file.mime))}<span style="flex:1;min-width:200px"><b>${esc(c.file.title)}</b> sudah dibuat.</span>${c.file.url ? `<a class="btn sm" href="${esc(c.file.url)}" target="_blank" rel="noopener noreferrer">${ic('ext')}Buka</a>` : ''}${c.file.url ? btn(ic('link') + 'Tautkan ke perkara', 'gLink', {id:c.file.id}) : ''}</div>` : ''}
+  </div></section>`;
+}
+VIEWS.gws = () => {
+  if (!G.checked) return `<section class="panel">${empty('Memeriksa sambungan Google...')}</section>`;
+  if (!G.ready) return gUnavailable();
+  if (!G.loaded && G.fState === 'idle') setTimeout(() => gFiles(), 0);
+  const tabs = [['drive','Google Drive'], ['sheet','Spreadsheet'], ['new','Buat file baru']];
+  return `<div class="toolbar"><div class="seg" role="tablist">${tabs.map(([k, l]) => `<button class="${G.tab === k ? 'on' : ''}" data-act="gTabMain" data-t="${k}">${l}</button>`).join('')}</div><span class="grow"></span><span class="sub">Memakai akun Google yang terhubung di claude.ai Anda</span></div>
+  ${G.tab === 'drive' ? gDriveTab() : G.tab === 'sheet' ? gSheetTab() : gNewTab()}`;
+};
+const gFile = id => G.files.find(f => f.id === id) || (G.created && G.created.file && G.created.file.id === id ? G.created.file : null);
+const gClean = t => String(t || '').replace(/<!--[\s\S]*?-->/g, '').replace(/\\([\\`*_{}\[\]()#+\-.!|>~])/g, '$1').replace(/\*\*/g, '').replace(/\n{3,}/g, '\n\n').trim();
 
 /* ---- Klien ---- */
 function retCell(c, ym){
@@ -2855,6 +2992,34 @@ const FORMS = {
     S.documents.push({id:uid('d'), name, type:d.type, matterId:d.matterId, by:me.id, date:TODAY, version:prev.length ? Math.max(...prev.map(x => x.version)) + 1 : 1});
     logAct('mengunggah ' + name); done('Dokumen diunggah');
   },
+  gSearch(d){ G.q = String(d.q || '').slice(0, 120); G.type = G_TYPES[d.type] ? d.type : 'all'; gFiles(); },
+  gSheet(d){ const id = sheetIdOf(d.link); if (!id) { toast('Link spreadsheet tidak dikenali. Salin link dari bilah alamat Google Sheets.'); return; } G.sh.idLoaded = ''; gSheetOpen(id); },
+  async gCreate(d){
+    if (!G.mcp || G.busy) return; const title = String(d.title || '').trim(); if (!title) return;
+    G.busy = true; G.created = null; render();
+    try {
+      const r = await G.mcp.callTool(GD, 'create_file', {title, contentMimeType: d.kind === 'sheet' ? G_MIME.sheet : G_MIME.doc});
+      const f = r && r.payload && typeof r.payload === 'object' ? r.payload : {};
+      const file = {id:String(f.id || ''), title:String(f.title || title), mime:String(f.mimeType || (d.kind === 'sheet' ? G_MIME.sheet : G_MIME.doc)), modified:String(f.modifiedTime || ''), url:safeUrl(f.viewUrl)};
+      G.created = {file}; logAct(`membuat ${d.kind === 'sheet' ? 'spreadsheet' : 'dokumen'} Google: ${title}`); save(); toast('File dibuat di Google Drive');
+      G.loaded = false; G.fState = 'idle';
+    } catch (e) { const info = gErrInfo(e, GD); if (e && ['server_unavailable','upstream_error','tool_error'].includes(e.code)) info.msg += ' File mungkin sudah terbuat; periksa Google Drive sebelum mencoba lagi.'; info.retry = ''; G.created = {err:info}; }
+    G.busy = false; render();
+  },
+  gLinkSave(d, f){
+    const file = gFile(f.dataset.id); if (!file || !file.url) return; const m = matter(d.matterId); if (!m) return;
+    if (S.documents.some(x => x.url === file.url && x.matterId === m.id)) { toast('File ini sudah ditautkan ke perkara tersebut.'); return; }
+    const k = gKind(file.mime);
+    S.documents.push({id:uid('d'), name:file.title, type: k === 'doc' ? 'Google Docs' : k === 'sheet' ? 'Google Sheets' : 'Google Drive', matterId:m.id, by:me.id, date:TODAY, version:1, url:file.url});
+    logAct(`menautkan ${file.title} ke ${m.title}`); done('File ditautkan. Lihat di menu Dokumen.');
+  },
+  async gRowSave(d, f){
+    const sh = G.sh; const n = Object.keys(d).filter(k => /^c\d+$/.test(k)).length; const row = Array.from({length:n}, (_, i) => String(d['c' + i] || ''));
+    if (!row.some(x => x.trim())) { toast('Isi minimal satu kolom.'); return; }
+    const b = f.querySelector('button[type=submit]'); if (b) { b.disabled = true; b.textContent = 'Menyimpan...'; }
+    try { await G.mcp.callTool(GS, 'append_values', {spreadsheetId:sh.id, range:`${qTab(sh.tab)}!A1`, values:[row]}); closeModal(); toast('Baris ditambahkan ke spreadsheet'); gSheetOpen(sh.id, sh.tab); }
+    catch (e) { const info = gErrInfo(e, GS); toast(info.msg + (e && ['server_unavailable','upstream_error'].includes(e.code) ? ' Baris mungkin sudah tersimpan; muat ulang sebelum mencoba lagi.' : '')); if (b) { b.disabled = false; b.textContent = 'Tambah baris'; } closeModal(); gSheetOpen(sh.id, sh.tab); }
+  },
   delUpdate(d, f){
     const m = matter(f.dataset.id); const u = (m.updates || []).find(x => x.id === f.dataset.u);
     if (!u || !canDelUpdate(m, u)) { toast('Catatan ini tidak dapat dihapus.'); return; }
@@ -3048,6 +3213,37 @@ const ACTS = {
   reportOne(d){ downloadReport('one', d.id); },
   reportAll(){ downloadReport('all'); },
   logUsage(d){ usageForm(d.c); },
+  gTabMain(d){ G.tab = d.t; render(); },
+  gReload(){ gFiles(); },
+  gMore(){ gFiles(true); },
+  gReset(){ G.q = ''; G.type = 'all'; gFiles(); },
+  gSheetReload(){ if (G.sh.id) gSheetOpen(G.sh.id, G.sh.tab); },
+  gTab(d){ gSheetOpen(G.sh.id, d.t); },
+  async gPreview(d){
+    const f = gFile(d.id); if (!f || !G.mcp) return;
+    openModal(f.title, `<div class="g-doc" id="g-prev">Memuat isi file...</div>${f.url ? `<div class="form-foot"><a class="btn primary" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${ic('ext')}Buka di Google</a></div>` : ''}`, true);
+    try {
+      const r = await G.mcp.callTool(GD, 'read_file_content', {fileId:f.id}, {cache:false});
+      const pl = r && r.payload; const txt = typeof pl === 'string' ? pl : pl && typeof pl.fileContent === 'string' ? pl.fileContent : pl && typeof pl.content === 'string' ? pl.content : '';
+      const el = document.getElementById('g-prev'); if (el) el.textContent = gClean(txt).slice(0, 60000) || 'File ini tidak memiliki teks yang bisa ditampilkan.';
+    } catch (e) { const el = document.getElementById('g-prev'); if (el) el.textContent = gErrInfo(e, GD).msg; }
+  },
+  gLink(d){
+    const f = gFile(d.id); if (!f) return; const ms = myMatters().filter(m => m.status !== 'Selesai');
+    if (!ms.length) { toast('Belum ada perkara berjalan untuk ditautkan.'); return; }
+    openModal('Tautkan ke perkara', `<form class="form" data-form="gLinkSave" data-id="${esc(f.id)}">
+      <div class="g-name">${gIcon(gKind(f.mime))}<span class="t">${esc(f.title)}</span></div>
+      <div class="field"><label for="gl-m">Perkara</label><select id="gl-m" name="matterId">${ms.map(m => `<option value="${m.id}">${esc(m.title)} · ${esc(client(m.clientId).name)}</option>`).join('')}</select></div>
+      <div class="note">File akan muncul di menu Dokumen dengan tombol untuk membukanya di Google. Pastikan rekan tim punya akses ke file ini di Google Drive.</div>
+      ${foot('Tautkan')}</form>`);
+  },
+  gAddRow(){
+    const sh = G.sh; const v = sh.values || []; const head = v[0] || []; const cols = Math.max(head.length, ...v.slice(1).map(r => r.length), 0);
+    openModal('Tambah baris ke ' + sh.tab, `<form class="form" data-form="gRowSave">
+      ${Array.from({length:cols}, (_, i) => `<div class="field"><label for="gr-${i}">${esc(head[i] || 'Kolom ' + (i + 1))}</label><input id="gr-${i}" name="c${i}"></div>`).join('')}
+      <div class="note">Baris baru ditambahkan di bawah data terakhir pada sheet <b>${esc(sh.tab)}</b>.</div>
+      ${foot('Tambah baris')}</form>`);
+  },
   quotaPdf(d){ downloadQuota(d.c, d.ym || ui.qMonth || CUR_YM); },
   askDelUpdate(d){
     const m = matter(d.id); const u = (m.updates || []).find(x => x.id === d.u); if (!u) return;
@@ -3132,6 +3328,7 @@ render();
 chatInit();
 propInit();
 mailInit();
+gInit();
 })();
 </script>
 

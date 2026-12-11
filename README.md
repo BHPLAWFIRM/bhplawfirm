@@ -22,6 +22,10 @@ Akun yang tersedia: `budihardjo`, `felicia`, `jessica` (Managing Partner), `yudh
 - Login berjalan di browser, bukan sistem keamanan server. Jangan simpan data klien yang sangat rahasia sebelum ada backend.
 - Di luar claude.ai, Chat, Proposal, dan riwayat Email berjalan dalam mode lokal (per browser).
 
+## Google Drive, Docs, dan Spreadsheet
+
+Menu **Google Workspace** memakai connector Google Drive dan Google Sheets dari akun claude.ai masing-masing pengguna, sehingga hanya berfungsi saat dashboard dibuka sebagai artifact di claude.ai. Di versi Vercel menu ini menampilkan petunjuk tersebut. Agar berfungsi di luar claude.ai diperlukan OAuth Client ID Google Cloud milik firma.
+
 ## Deploy ke Vercel
 
 Situs ini HTML statis, tanpa proses build.
