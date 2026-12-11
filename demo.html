@@ -224,6 +224,11 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .btn.primary:hover{filter:brightness(1.08)}
 .btn.danger{color:var(--bad)}
+.tl-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-top:4px}
+.tl-meta .btn{padding:4px 8px;font-size:12px}
+.del-box{border:1px solid #f3c7c2;background:#fff6f5;border-radius:12px;padding:12px 14px}
+.del-box ul{margin:6px 0 0 18px;padding:0}
+.del-box li{margin:2px 0}
 .btn.ghost{border-color:transparent;background:transparent;color:var(--accent)}
 .btn.sm{padding:5px 10px;font-size:12px;border-radius:7px}
 .btn.block{width:100%;padding:11px 14px}
@@ -1069,6 +1074,7 @@ function contractState(c){
 }
 const sortedUpdates = m => (m.updates || []).map((u,i) => ({...u, _i:i})).sort((a,b) => b.date.localeCompare(a.date) || b._i - a._i);
 const latest = m => sortedUpdates(m)[0];
+const canDelUpdate = (m, u) => me.role === 'ma' || (u.by === me.id && canUpdate(m));
 const canUpdate = m => me.role === 'ma' || m.picMain === me.id || (m.picSupport || []).includes(me.id);
 const SVC_PRESETS = {'Review & Drafting Dokumen':'dokumen', 'Legal Opinion':'opini', 'Konsultasi Hukum':'jam', 'Pendampingan Rapat / Negosiasi':'kali', 'Legal Due Diligence Ringan':'laporan'};
 const UNITS = ['dokumen','opini','jam','kali','laporan'];
@@ -1576,7 +1582,7 @@ function openTrack(id, focusForm){
       <div class="form-foot" style="padding-top:0"><button class="btn primary" type="submit">Simpan update</button></div>
     </form>` : ''}
     <div class="section-t" style="display:flex;justify-content:space-between;align-items:center">Riwayat penanganan (${ups.length})${btn(ic('download') + 'Unduh laporan PDF', 'reportOne', {id}, 'primary')}</div>
-    <div class="boxed" style="padding:0 16px">${ups.length ? `<div class="tl">${ups.map((u, i) => `<div class="tl-i"><div class="tl-d">${fDate(u.date)}${i === 0 ? '<div><span class="pill acc" style="margin-top:4px">Terkini</span></div>' : ''}</div><div class="tl-b"><b>${esc(u.status)}</b><div>${esc(u.desc)}</div>${u.next ? `<div class="nextline"><span><span class="lbl">Selanjutnya</span> ${esc(u.next)}</span>${u.nextDate ? (i === 0 ? dueChip(u.nextDate, !open) : `<span class="due">${ic('clock')}${fShort(u.nextDate)}</span>`) : ''}</div>` : ''}<div class="sub">Dicatat oleh ${esc(user(u.by)?.short || '-')}</div></div></div>`).join('')}</div>` : empty('Belum ada catatan penanganan.')}</div>
+    <div class="boxed" style="padding:0 16px">${ups.length ? `<div class="tl">${ups.map((u, i) => `<div class="tl-i"><div class="tl-d">${fDate(u.date)}${i === 0 ? '<div><span class="pill acc" style="margin-top:4px">Terkini</span></div>' : ''}</div><div class="tl-b"><b>${esc(u.status)}</b><div>${esc(u.desc)}</div>${u.next ? `<div class="nextline"><span><span class="lbl">Selanjutnya</span> ${esc(u.next)}</span>${u.nextDate ? (i === 0 ? dueChip(u.nextDate, !open) : `<span class="due">${ic('clock')}${fShort(u.nextDate)}</span>`) : ''}</div>` : ''}<div class="tl-meta"><span class="sub">Dicatat oleh ${esc(user(u.by)?.short || '-')}</span>${canDelUpdate(m, u) ? `<button class="btn sm ghost danger" data-act="askDelUpdate" data-id="${id}" data-u="${u.id}">${ic('trash')}Hapus</button>` : ''}</div></div></div>`).join('')}</div>` : empty('Belum ada catatan penanganan.')}</div>
   `, true);
   if (focusForm) { const el = document.getElementById('up-status'); if (el) el.focus(); }
 }
@@ -1674,14 +1680,14 @@ VIEWS.retainer = () => {
   const canLog = me.role !== 'mp';
   return `<div class="toolbar"><button class="icon-btn" data-act="qMove" data-n="-1" aria-label="Bulan sebelumnya">${ic('left')}</button><h2 style="font-size:17px;font-weight:600;min-width:150px;text-align:center">${ymLabel(ym)}</h2><button class="icon-btn" data-act="qMove" data-n="1" aria-label="Bulan berikutnya">${ic('right')}</button>${ym !== CUR_YM ? `<button class="btn sm" data-act="set" data-k="qMonth" data-val="${CUR_YM}">Bulan ini</button>` : ''}
     <div class="field" style="flex-direction:row;align-items:center;gap:8px"><label for="f-qc">Klien</label><select id="f-qc" data-filter="qClient" style="width:auto;max-width:60vw"><option value="all">Semua klien retainer</option>${rets.map(c => `<option value="${c.id}" ${ui.qClient === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-    <span class="grow"></span>${canLog ? `<button class="btn primary" data-act="logUsage">${ic('plus')}Catat pemakaian</button>` : ''}</div>
+    <span class="grow"></span>${rets.length ? `<button class="btn" data-act="quotaPdf" data-c="${esc(ui.qClient)}">${ic('download')}Unduh laporan kuota</button>` : ''}${canLog ? `<button class="btn primary" data-act="logUsage">${ic('plus')}Catat pemakaian</button>` : ''}</div>
   <div class="kpis">
     ${kpi('Review & Drafting Dokumen', `${rd.u} <span class="sub" style="font-size:15px">/ ${rd.q}</span>`, progress(rd.q ? rd.u/rd.q : 0, rd.u > rd.q) + '<span>dokumen terpakai, semua klien</span>')}
     ${kpi('Legal Opinion', `${lo.u} <span class="sub" style="font-size:15px">/ ${lo.q}</span>`, progress(lo.q ? lo.u/lo.q : 0, lo.u > lo.q) + '<span>opini terpakai, semua klien</span>')}
     ${kpi('Kuota habis', full.length, full.length ? full.map(r => `${esc(r.c.name)}: ${esc(r.sv.name)}`).join(', ') : 'Belum ada kuota yang habis')}
     ${kpi('Melebihi kuota', `<span class="${over.length ? 't-bad' : ''}">${over.length}</span>`, over.length ? over.map(r => `${esc(r.c.name)}: ${esc(r.sv.name)} (+${r.u - r.sv.quota})`).join(', ') : 'Semua dalam kuota')}
   </div>
-  <div class="q-grid">${shown.map(c => `<section class="panel"><div class="panel-h"><div><h3>${esc(c.name)}</h3><div class="sub">Kontrak ${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}${me.role !== 'associate' ? ` · ${rpS(c.retainer.fee)}/bulan` : ''}</div></div>${pill(contractState(c))}</div>${quotaRows(c, ym)}${canLog ? `<div class="panel-b" style="border-top:1px solid var(--line);padding-block:10px">${btn(ic('plus') + 'Catat pemakaian', 'logUsage', {c:c.id}, 'ghost')}</div>` : ''}</section>`).join('') || `<section class="panel">${empty('Belum ada klien retainer.')}</section>`}</div>
+  <div class="q-grid">${shown.map(c => `<section class="panel"><div class="panel-h"><div><h3>${esc(c.name)}</h3><div class="sub">Kontrak ${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}${me.role !== 'associate' ? ` · ${rpS(c.retainer.fee)}/bulan` : ''}</div></div>${pill(contractState(c))}</div>${quotaRows(c, ym)}<div class="panel-b" style="border-top:1px solid var(--line);padding-block:10px;display:flex;gap:6px;flex-wrap:wrap">${canLog ? btn(ic('plus') + 'Catat pemakaian', 'logUsage', {c:c.id}, 'ghost') : ''}${btn(ic('download') + 'Laporan PDF', 'quotaPdf', {c:c.id}, 'ghost')}</div></section>`).join('') || `<section class="panel">${empty('Belum ada klien retainer.')}</section>`}</div>
   ${panel(`Catatan pemakaian, ${ymLabel(ym)}`, `<div class="tbl-wrap"><table><thead><tr><th>Tanggal</th><th>Klien</th><th>Jasa hukum</th><th>Uraian</th><th>Perkara</th><th class="right">Jumlah</th><th>Dicatat oleh</th><th></th></tr></thead><tbody>
     ${log.map(u => { const c = client(u.clientId); const sv = c.retainer?.services.find(x => x.name === u.service);
       return `<tr><td class="num">${fShort(u.date)}</td><td style="min-width:150px">${esc(c.name)}</td><td>${esc(u.service)}</td><td style="min-width:220px">${esc(u.title)}</td><td>${u.matterId ? `${esc(matter(u.matterId)?.title || '-')}` : '<span class="sub">-</span>'}</td><td class="right num">${u.qty} ${esc(sv ? sv.unit : '')}</td><td>${esc(user(u.by)?.short || '-')}</td><td>${me.role === 'ma' || u.by === me.id ? `<div class="acts">${btn(ic('trash'), 'delUsage', {id:u.id}, 'ghost')}</div>` : ''}</td></tr>`; }).join('') || emptyRow(8, 'Belum ada pemakaian tercatat di bulan ini.')}
@@ -1811,6 +1817,78 @@ function buildSummaryPDF(list){
     {0:{cellWidth:52}, 1:{cellWidth:40}, 2:{cellWidth:42}, 4:{cellWidth:58}});
   pdfFooter(doc, 'Hanya untuk penggunaan internal Budihardjo Hardisurjo & Partners dan klien terkait.');
   return doc;
+}
+function quotaMonths(c, ym){
+  const out = []; let [y, mo] = c.retainer.start.slice(0,7).split('-').map(Number);
+  const last = [c.retainer.end.slice(0,7), ym].sort()[0];
+  while (true) { const k = `${y}-${String(mo).padStart(2,'0')}`; if (k > last) break; out.push(k); mo++; if (mo > 12) { mo = 1; y++; } }
+  return out.slice(-12);
+}
+function quotaSentence(c, ym){
+  const parts = c.retainer.services.map(sv => { const u = svcUsed(c.id, sv.name, ym), left = sv.quota - u;
+    return `${sv.name}: ${u} dari ${sv.quota} ${sv.unit} terpakai (${left > 0 ? 'sisa ' + left : left === 0 ? 'kuota habis' : 'melebihi kuota ' + (-left) + ' ' + sv.unit})`; });
+  const st = contractState(c);
+  const tail = st === 'Kontrak berakhir' ? ` Kontrak retainer telah berakhir pada ${fLong(c.retainer.end)}.` : st === 'Segera berakhir' ? ` Kontrak retainer akan berakhir pada ${fLong(c.retainer.end)} (${daysFrom(c.retainer.end)} hari lagi).` : ` Kontrak berlaku sampai ${fLong(c.retainer.end)}.`;
+  return `Pada ${ymLabel(ym)}, pemakaian jasa hukum ${c.name} adalah sebagai berikut. ${parts.join('; ')}.${tail}`;
+}
+function quotaUsageRows(c, ym){
+  return S.usage.filter(u => u.clientId === c.id && u.date.slice(0,7) === ym).sort((a,b) => a.date.localeCompare(b.date))
+    .map(u => { const sv = c.retainer.services.find(x => x.name === u.service); return [fDate(u.date), u.service, u.title, u.matterId ? (matter(u.matterId)?.title || '-') : '-', `${u.qty} ${sv ? sv.unit : ''}`, user(u.by)?.short || '-']; });
+}
+function quotaSvcRows(c, ym){
+  return c.retainer.services.map(sv => { const u = svcUsed(c.id, sv.name, ym), left = sv.quota - u; return [sv.name, `${sv.quota} ${sv.unit}`, `${u} ${sv.unit}`, left > 0 ? `Sisa ${left} ${sv.unit}` : left === 0 ? 'Kuota habis' : `Lebih ${-left} ${sv.unit}`]; });
+}
+function pdfSub(doc, y, text){
+  if (y > doc.internal.pageSize.getHeight() - 40) { doc.addPage(); y = 20; }
+  doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.setTextColor(...INK); doc.text(pdfText(text), PM, y); return y + 3;
+}
+const USAGE_COLS = [['Tanggal','Jasa hukum','Uraian pekerjaan','Perkara terkait','Jumlah','Dikerjakan oleh'], {0:{cellWidth:24}, 1:{cellWidth:30}, 3:{cellWidth:30}, 4:{cellWidth:20}, 5:{cellWidth:27}}];
+function buildQuotaPDF(list, ym){
+  const doc = pdfNew(); const single = list.length === 1; const c0 = list[0];
+  let y = pdfHeader(doc, 'Laporan Penggunaan Kuota Retainer', single ? c0.name : `Semua klien retainer (${list.length} klien)`, [['Periode', ymLabel(ym)]]);
+  if (single) {
+    const c = c0;
+    y = pdfStats(doc, y, c.retainer.services.slice(0, 4).map(sv => { const u = svcUsed(c.id, sv.name, ym), left = sv.quota - u; return [sv.name, `${u} / ${sv.quota} ${sv.unit}`, left > 0 ? `Sisa ${left} ${sv.unit}` : left === 0 ? 'Kuota habis' : `Melebihi ${-left} ${sv.unit}`]; }));
+    y = pdfPara(doc, y, quotaSentence(c, ym));
+    y = pdfSection(doc, y + 2, '1. Informasi kontrak');
+    y = kvTable(doc, y + 1, [['Klien', c.name], ['PIC klien', c.pic || '-'], ['Periode kontrak', `${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}`], ['Status kontrak', contractState(c)], ['Jasa hukum dalam retainer', c.retainer.services.map(sv => `${sv.name} (${sv.quota} ${sv.unit}/bulan)`).join(', ')]]);
+    y = pdfSection(doc, y, '2. Pemakaian kuota, ' + ymLabel(ym));
+    y = ntable(doc, y + 1, ['Jasa hukum','Kuota per bulan','Terpakai','Sisa / kelebihan'], quotaSvcRows(c, ym), {1:{cellWidth:32}, 2:{cellWidth:28}, 3:{cellWidth:34}});
+    y = pdfSection(doc, y, '3. Rincian pekerjaan, ' + ymLabel(ym));
+    y = ntable(doc, y + 1, USAGE_COLS[0], quotaUsageRows(c, ym), USAGE_COLS[1]);
+    const months = quotaMonths(c, ym);
+    if (months.length > 1) {
+      y = pdfSection(doc, y, '4. Rekap pemakaian per bulan');
+      y = ntable(doc, y + 1, ['Bulan', ...c.retainer.services.map(sv => `${sv.name} (kuota ${sv.quota})`)], months.slice().reverse().map(k => [ymLabel(k), ...c.retainer.services.map(sv => { const u = svcUsed(c.id, sv.name, k); return `${u} ${sv.unit}${u > sv.quota ? ' (lebih)' : u === sv.quota ? ' (habis)' : ''}`; })]), {0:{cellWidth:34}});
+    }
+    pdfFooter(doc, `Laporan penggunaan kuota retainer ${c.name}, ${ymLabel(ym)}.`);
+    return doc;
+  }
+  let full = 0, over = 0; list.forEach(c => c.retainer.services.forEach(sv => { const u = svcUsed(c.id, sv.name, ym); if (u === sv.quota) full++; if (u > sv.quota) over++; }));
+  const tot = list.reduce((a, c) => a + S.usage.filter(u => u.clientId === c.id && u.date.slice(0,7) === ym).length, 0);
+  y = pdfStats(doc, y, [['Klien retainer', String(list.length), 'Tercakup dalam laporan'], ['Pekerjaan tercatat', String(tot), ymLabel(ym)], ['Kuota habis', String(full), 'Jasa hukum'], ['Melebihi kuota', String(over), over ? 'Perlu dibahas dengan klien' : 'Semua dalam kuota']]);
+  y = pdfPara(doc, y, `Laporan ini merangkum pemakaian kuota jasa hukum setiap klien retainer pada ${ymLabel(ym)}. Bagian 1 berisi ringkasan semua klien, lalu setiap klien dijelaskan rinci pada bagian berikutnya.`);
+  y = pdfSection(doc, y + 2, '1. Ringkasan semua klien');
+  y = ntable(doc, y + 1, ['Klien','Jasa hukum','Kuota','Terpakai','Sisa / kelebihan'], list.flatMap(c => quotaSvcRows(c, ym).map(r => [c.name, ...r])), {0:{cellWidth:46}, 2:{cellWidth:24}, 3:{cellWidth:24}, 4:{cellWidth:30}});
+  list.forEach((c, i) => {
+    doc.addPage(); let yy = pdfSection(doc, 22, `${i + 2}. ${c.name}`);
+    yy = pdfPara(doc, yy + 2, quotaSentence(c, ym));
+    yy = pdfSub(doc, yy + 1, 'Pemakaian kuota');
+    yy = ntable(doc, yy + 1, ['Jasa hukum','Kuota per bulan','Terpakai','Sisa / kelebihan'], quotaSvcRows(c, ym), {1:{cellWidth:32}, 2:{cellWidth:28}, 3:{cellWidth:34}});
+    yy = pdfSub(doc, yy, 'Rincian pekerjaan');
+    ntable(doc, yy + 1, USAGE_COLS[0], quotaUsageRows(c, ym), USAGE_COLS[1]);
+  });
+  pdfFooter(doc, `Laporan penggunaan kuota retainer, ${ymLabel(ym)}.`);
+  return doc;
+}
+async function downloadQuota(cid, ym){
+  if (!pdfReady()) { toast('Modul PDF belum termuat. Periksa koneksi lalu coba lagi.'); return; }
+  const rets = S.clients.filter(c => c.engagement === 'Retainer' && c.retainer);
+  const list = cid && cid !== 'all' ? rets.filter(c => c.id === cid) : rets;
+  if (!list.length) { toast('Belum ada klien retainer untuk dilaporkan.'); return; }
+  const slug = t => t.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 50);
+  try { await saveFile(`Laporan_Kuota_${list.length === 1 ? slug(list[0].name) : 'Semua_Klien'}_${ym}.pdf`, buildQuotaPDF(list, ym).output('blob')); }
+  catch (e) { toast('Laporan gagal dibuat: ' + (e && e.message ? e.message : 'kesalahan tidak diketahui')); }
 }
 async function saveFile(filename, blob){
   let dl = null;
@@ -2688,9 +2766,9 @@ function openClient(id){
   const ms = S.matters.filter(m => m.clientId === id);
   const inv = S.invoices.filter(i => i.clientId === id).sort((a,b) => b.issued.localeCompare(a.issued));
   openModal(c.name, `
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${pill(c.engagement)}<span class="sub">${c.type} · ${esc(c.industry)}</span><span class="grow" style="flex:1"></span>${me.role === 'ma' ? btn('Ubah data klien', 'editClient', {id:c.id}) : ''}</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${pill(c.engagement)}<span class="sub">${c.type} · ${esc(c.industry)}</span><span class="grow" style="flex:1"></span>${me.role === 'ma' ? btn('Ubah data klien', 'editClient', {id:c.id}) + btn(ic('trash') + 'Hapus klien', 'askDelClient', {id:c.id}, 'danger') : ''}</div>
     ${c.engagement === 'Retainer' ? `<div class="kv"><div><span>Retainer per bulan</span><b class="num">${rp(c.retainer.fee)}</b></div><div><span>Periode kontrak</span><b>${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}</b></div><div><span>Status kontrak</span><b>${pill(contractState(c))}</b></div></div>
-    <div class="section-t" style="display:flex;justify-content:space-between;align-items:center">Kuota jasa hukum, ${ymLabel(CUR_YM)}${me.role !== 'mp' ? btn(ic('plus') + 'Catat pemakaian', 'logUsage', {c:c.id}) : ''}</div><div class="boxed">${quotaRows(c, CUR_YM)}</div>` : `<div class="note">Klien case per case ditagih per perkara, berdasarkan jam kerja atau fee yang disepakati untuk masing-masing perkara.</div>`}
+    <div class="section-t" style="display:flex;justify-content:space-between;align-items:center">Kuota jasa hukum, ${ymLabel(CUR_YM)}<span style="display:flex;gap:6px;flex-wrap:wrap">${btn(ic('download') + 'Laporan kuota', 'quotaPdf', {c:c.id, ym:CUR_YM})}${me.role !== 'mp' ? btn(ic('plus') + 'Catat pemakaian', 'logUsage', {c:c.id}) : ''}</span></div><div class="boxed">${quotaRows(c, CUR_YM)}</div>` : `<div class="note">Klien case per case ditagih per perkara, berdasarkan jam kerja atau fee yang disepakati untuk masing-masing perkara.</div>`}
     <div class="kv"><div><span>Jenis</span><b>${c.type}</b></div><div><span>Industri</span><b>${esc(c.industry)}</b></div><div><span>PIC</span><b>${esc(c.pic)}</b></div><div><span>Klien sejak</span><b>${fDate(c.since)}</b></div><div><span>Total dibayar</span><b class="num">${rp(sum(inv.filter(i => i.status === 'Lunas'), i => i.amount))}</b></div></div>
     <div class="section-t">Perkara</div><div class="boxed"><div class="list">${ms.map(m => `<div class="li" data-act="openMatter" data-id="${m.id}" style="cursor:pointer"><div class="li-main"><div class="li-title">${esc(m.title)}</div><div class="li-sub"><span>${m.area}</span></div></div><div class="li-side">${pill(m.status)}</div></div>`).join('') || empty('Belum ada perkara.')}</div></div>
     <div class="section-t">Tagihan</div><div class="boxed">${invoiceTable(inv.slice(0,8), true)}</div>
@@ -2971,6 +3049,26 @@ const FORMS = {
     S.documents.push({id:uid('d'), name, type:d.type, matterId:d.matterId, by:me.id, date:TODAY, version:prev.length ? Math.max(...prev.map(x => x.version)) + 1 : 1});
     logAct('mengunggah ' + name); done('Dokumen diunggah');
   },
+  delUpdate(d, f){
+    const m = matter(f.dataset.id); const u = (m.updates || []).find(x => x.id === f.dataset.u);
+    if (!u || !canDelUpdate(m, u)) { toast('Catatan ini tidak dapat dihapus.'); return; }
+    m.updates = m.updates.filter(x => x.id !== u.id);
+    logAct(`menghapus catatan penanganan ${m.title}: ${u.status}`); save(); render(); openTrack(m.id); toast('Catatan penanganan dihapus');
+  },
+  delClient(d, f){
+    if (me.role !== 'ma') return;
+    const c = client(f.dataset.id); if (!c) return; const mids = S.matters.filter(m => m.clientId === c.id).map(m => m.id);
+    const inM = x => x.matterId && mids.includes(x.matterId);
+    S.clients = S.clients.filter(x => x.id !== c.id);
+    S.matters = S.matters.filter(m => m.clientId !== c.id);
+    S.invoices = S.invoices.filter(i => i.clientId !== c.id);
+    S.usage = S.usage.filter(u => u.clientId !== c.id);
+    S.tasks = S.tasks.filter(t => !inM(t)); S.events = S.events.filter(e => !inM(e)); S.documents = S.documents.filter(x => !inM(x));
+    S.picProposals = S.picProposals.filter(q => !mids.includes(q.matterId));
+    S.dailies.forEach(r => (r.items || []).forEach(it => { if (inM(it)) it.matterId = ''; }));
+    if (ui.qClient === c.id) ui.qClient = 'all';
+    logAct(`menghapus klien ${c.name}`); done(`Klien ${c.name} dihapus`);
+  },
   addUpdate(d, f){
     const m = matter(f.dataset.id);
     if (d.nextDate && d.nextDate < d.date) { toast('Target langkah selanjutnya tidak boleh sebelum tanggal update.'); return; }
@@ -3139,6 +3237,28 @@ const ACTS = {
   reportOne(d){ downloadReport('one', d.id); },
   reportAll(){ downloadReport('all'); },
   logUsage(d){ usageForm(d.c); },
+  quotaPdf(d){ downloadQuota(d.c, d.ym || ui.qMonth || CUR_YM); },
+  askDelUpdate(d){
+    const m = matter(d.id); const u = (m.updates || []).find(x => x.id === d.u); if (!u) return;
+    const isLatest = sortedUpdates(m)[0] === u;
+    openModal('Hapus catatan penanganan?', `<form class="form" data-form="delUpdate" data-id="${m.id}" data-u="${u.id}">
+      <div class="del-box"><b>${fDate(u.date)} · ${esc(u.status)}</b><div style="margin-top:4px">${esc(u.desc)}</div></div>
+      <div class="note">${isLatest ? 'Ini adalah catatan terkini. Setelah dihapus, catatan sebelumnya akan menjadi status penanganan terkini dan langkah selanjutnya.' : 'Catatan akan dihapus dari riwayat penanganan dan laporan PDF.'} Tindakan ini tidak dapat dibatalkan.</div>
+      <div class="form-foot"><button type="button" class="btn" data-act="backTrack" data-id="${m.id}">Batal</button><button class="btn danger" type="submit">${ic('trash')}Hapus catatan</button></div></form>`);
+  },
+  backTrack(d){ closeModal(); openTrack(d.id); },
+  askDelClient(d){
+    const c = client(d.id); const mids = S.matters.filter(m => m.clientId === c.id).map(m => m.id);
+    const n = {m:mids.length, i:S.invoices.filter(i => i.clientId === c.id).length, u:S.usage.filter(u => u.clientId === c.id).length, t:S.tasks.filter(t => mids.includes(t.matterId)).length, e:S.events.filter(e => mids.includes(e.matterId)).length, d:S.documents.filter(x => mids.includes(x.matterId)).length};
+    const paid = S.invoices.filter(i => i.clientId === c.id && ['Terkirim','Lunas'].includes(i.status)).length;
+    const li = [[n.m,'perkara beserta tracking, fee, dan usulan PIC'], [n.i,'tagihan'], [n.u,'catatan pemakaian kuota retainer'], [n.t,'tugas'], [n.e,'agenda kalender'], [n.d,'dokumen']].filter(x => x[0]);
+    openModal('Hapus klien?', `<form class="form" data-form="delClient" data-id="${c.id}">
+      <div><div class="strong">${esc(c.name)}</div><div class="sub">${esc(c.engagement)} · ${esc(c.type)}</div></div>
+      <div class="del-box">${li.length ? `<b>Data berikut ikut terhapus permanen:</b><ul>${li.map(x => `<li>${x[0]} ${x[1]}</li>`).join('')}</ul>` : '<b>Klien ini belum memiliki perkara, tagihan, atau catatan lain.</b>'}</div>
+      ${paid ? `<div class="note"><b>Perhatian:</b> ${paid} tagihan sudah terkirim atau lunas. Unduh Laporan Mingguan atau catat nomor invoicenya terlebih dahulu bila masih diperlukan untuk arsip keuangan.</div>` : ''}
+      ${li.length ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px"><input type="checkbox" name="ok" required style="width:auto;margin-top:3px">Saya mengerti bahwa klien dan semua data di atas akan dihapus dan tidak dapat dikembalikan.</label>` : ''}
+      <div class="form-foot"><button type="button" class="btn" data-act="openClient" data-id="${c.id}">Batal</button><button class="btn danger" type="submit">${ic('trash')}Hapus klien</button></div></form>`);
+  },
   delUsage(d){ S.usage = S.usage.filter(u => u.id !== d.id); save(); render(); toast('Catatan pemakaian dihapus'); },
   qMove(d){ const [y,m] = ui.qMonth.split('-').map(Number); ui.qMonth = iso(new Date(y, m - 1 + (+d.n), 1)).slice(0,7); render(); },
   addSvc(){ const box = document.getElementById('svc-rows'); box.insertAdjacentHTML('beforeend', svcRow()); box.lastElementChild.querySelector('input').focus(); },
