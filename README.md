@@ -24,7 +24,7 @@ Akun yang tersedia: `budihardjo`, `felicia`, `jessica` (Managing Partner), `yudh
 
 ## Google Drive, Docs, dan Spreadsheet
 
-Menu **Google Workspace** memakai connector Google Drive dan Google Sheets dari akun claude.ai masing-masing pengguna, sehingga hanya berfungsi saat dashboard dibuka sebagai artifact di claude.ai. Di versi Vercel menu ini menampilkan petunjuk tersebut. Agar berfungsi di luar claude.ai diperlukan OAuth Client ID Google Cloud milik firma.
+Menu **Google Workspace** (ketik langsung di Google Docs dan Spreadsheet, jelajah folder Google Drive) memakai connector Google Drive, Google Docs, dan Google Sheets dari akun claude.ai masing-masing pengguna, sehingga hanya berfungsi saat dashboard dibuka sebagai artifact di claude.ai. Di versi Vercel menu ini menampilkan petunjuk tersebut. Agar berfungsi di luar claude.ai diperlukan OAuth Client ID Google Cloud milik firma.
 
 ## Deploy ke Vercel
 
