@@ -2444,14 +2444,24 @@ const fLongD = s => parse(s).toLocaleDateString('id-ID', {day:'numeric', month:'
 const nick = id => { const u = user(id); return (u.nick || u.short || u.name || '').trim().split(/\s+/)[0] || '-'; };
 function waDefaults(date){
   const cfg = S.waCfg || {}; const notes = (S.waNotes || {})[date] || {};
-  const props = (typeof PROP !== 'undefined' ? PROP.props : []).filter(p => p.status === 'Draft' || p.status === 'Terkirim');
-  const calon = props.map((p, i) => `${i + 1}. ${p.client} → ${p.services.join(' & ') || 'Jasa hukum'}${i === props.length - 1 ? '.' : ';'}`).join('\n');
-  return {greet:cfg.greet || 'Pak Budi', team:cfg.team || 'Tim BHP', phone:cfg.phone || '', pic:notes.pic !== undefined ? notes.pic : true, problem:notes.problem || '', solusi:notes.solusi || '', calon:notes.calon !== undefined ? notes.calon : calon};
+  const calon = waCalon();
+  return {greet:cfg.greet || 'Pak Budi', team:cfg.team || 'Tim BHP', phone:cfg.phone || '', pic:notes.pic !== undefined ? notes.pic : true, problem:notes.problem || '', solusi:notes.solusi || '', calon:notes.calonEdit && notes.calon !== undefined ? notes.calon : calon, calonEdit:!!notes.calonEdit};
+}
+/* Perkara yang muncul di pekerjaan tanggal ini, urut sesuai urutan input */
+function waMatters(date){
+  const ids = []; reporters().forEach(u => { const r = dailyOf(u.id, date); if (r) r.items.forEach(it => { if (it.matterId && !ids.includes(it.matterId)) ids.push(it.matterId); }); });
+  return ids.map(id => matter(id)).filter(m => m && m.picMain);
+}
+const waTitle = m => { const c = client(m.clientId); const cn = c && c.name ? c.name : ''; return cn && !m.title.toLowerCase().includes(cn.toLowerCase()) ? `${m.title} - ${cn}` : m.title; };
+/* Calon klien: proposal yang sudah dikirim dan belum ada tanggapan */
+function waCalon(){
+  const props = (typeof PROP !== 'undefined' ? PROP.props : []).filter(p => p.status === 'Terkirim').sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  return props.map((p, i) => `${i + 1}. ${p.client} → ${p.services.join(' & ') || 'Jasa hukum'}${i === props.length - 1 ? '.' : ';'}`).join('\n');
 }
 function waText(date, o){
   const hon = (o.greet.trim().split(/\s+/)[0] || 'Pak'); const L = [`Lapor ${o.greet.trim()},`, ''];
-  if (o.pic) { const ms = S.matters.filter(m => (m.status === 'Aktif' || m.status === 'Menunggu') && m.picMain);
-    ms.forEach(m => { const sup = (m.picSupport || []).filter(Boolean); L.push(`*${m.title}*`, `PIC Utama : *${nick(m.picMain)}*`, `PIC Pendamping : ${sup.length ? sup.map(x => `*${nick(x)}*`).join(', ') : `*${o.team}*`}`, ''); }); }
+  if (o.pic) { const ms = waMatters(date);
+    ms.forEach(m => { const sup = (m.picSupport || []).filter(x => x && x !== m.picMain); L.push(`*${waTitle(m)}*`, `PIC Utama : *${nick(m.picMain)}*`, `PIC Pendamping : ${sup.length ? sup.map(x => `*${nick(x)}*`).join(', ') : `*${o.team}*`}`, ''); }); }
   L.push(`Mohon izin ${hon}, berikut adalah pekerjaan dari ${o.team} pada hari, *${fLong(date)}*:`, '');
   const reps = reporters().map(u => ({u, r:dailyOf(u.id, date)})).filter(x => x.r);
   if (!reps.length) L.push('(Belum ada laporan harian untuk tanggal ini)', '');
@@ -2461,21 +2471,21 @@ function waText(date, o){
   return L.join('\n').replace(/\n{4,}/g, '\n\n\n');
 }
 function waRead(){ const g = id => (document.getElementById(id) || {}); return {greet:g('wa-greet').value || 'Pak Budi', team:g('wa-team').value || 'Tim BHP', phone:(g('wa-phone').value || '').replace(/\D/g, ''), pic:!!g('wa-pic').checked, problem:g('wa-problem').value || '', solusi:g('wa-solusi').value || '', calon:g('wa-calon').value || ''}; }
-let waTimer = null;
+let waTimer = null; let waCalonTouched = false;
 function waSync(date){
   const o = waRead(); const pre = document.getElementById('wa-preview'); if (pre) pre.value = waText(date, o);
-  clearTimeout(waTimer); waTimer = setTimeout(() => { { S.waCfg = {greet:o.greet, team:o.team, phone:o.phone}; (S.waNotes ||= {})[date] = {pic:o.pic, problem:o.problem, solusi:o.solusi, calon:o.calon}; save(); } }, 400);
+  clearTimeout(waTimer); waTimer = setTimeout(() => { { S.waCfg = {greet:o.greet, team:o.team, phone:o.phone}; const prev = (S.waNotes ||= {})[date] || {}; S.waNotes[date] = {pic:o.pic, problem:o.problem, solusi:o.solusi, calon:o.calon, calonEdit:!!(prev.calonEdit || waCalonTouched)}; save(); } }, 400);
 }
 function waOpen(date){
-  const o = waDefaults(date); const n = reporters().filter(u => dailyOf(u.id, date)).length;
+  waCalonTouched = false; const o = waDefaults(date); const n = reporters().filter(u => dailyOf(u.id, date)).length; const nm = waMatters(date).length;
   openModal(`Laporan WhatsApp · ${fLong(date)}`, `<div class="wa-grid" data-date="${date}">
     <div class="form">
       <div class="note">${n} dari ${reporters().length} anggota sudah mengirim laporan untuk tanggal ini. Tulis <b>*kata*</b> di rencana kegiatan untuk huruf tebal di WhatsApp.</div>
       <div class="form-row"><div class="field"><label for="wa-greet">Sapaan</label><input id="wa-greet" value="${esc(o.greet)}" placeholder="Pak Budi"></div><div class="field"><label for="wa-team">Nama tim</label><input id="wa-team" value="${esc(o.team)}"></div></div>
-      <label class="g-sugg" style="padding:0"><input type="checkbox" id="wa-pic" ${o.pic ? 'checked' : ''}> Sertakan daftar PIC perkara berjalan</label>
+      <label class="g-sugg" style="padding:0"><input type="checkbox" id="wa-pic" ${o.pic ? 'checked' : ''}> Sertakan klien &amp; PIC (${nm} perkara dari pekerjaan yang diinput)</label>
       <div class="field"><label for="wa-problem">Problem</label><textarea id="wa-problem" rows="3" placeholder="Kendala hari ini (boleh dikosongkan)">${esc(o.problem)}</textarea></div>
       <div class="field"><label for="wa-solusi">Solusi</label><textarea id="wa-solusi" rows="3">${esc(o.solusi)}</textarea></div>
-      <div class="field"><label for="wa-calon">Calon klien</label><textarea id="wa-calon" rows="5" placeholder="1. Nama calon klien → Jasa hukum;">${esc(o.calon)}</textarea><span class="hint">Terisi otomatis dari Proposal Jasa Hukum yang masih Draft atau Terkirim.</span></div>
+      <div class="field"><label for="wa-calon">Calon klien</label><textarea id="wa-calon" rows="5" placeholder="1. Nama calon klien → Jasa hukum;">${esc(o.calon)}</textarea><span class="hint">Terisi otomatis dari Proposal Jasa Hukum berstatus <b>Terkirim</b>. <a href="#" data-act="waCalonReset">Isi ulang dari proposal</a></span></div>
       <div class="field"><label for="wa-phone">Nomor WhatsApp tujuan (opsional)</label><input id="wa-phone" inputmode="tel" value="${esc(o.phone)}" placeholder="mis. 6281234567890"><span class="hint">Kosongkan untuk memilih kontak sendiri di WhatsApp.</span></div>
     </div>
     <div class="field"><label for="wa-preview">Pratinjau pesan</label><textarea id="wa-preview" class="wa-pre" readonly></textarea>
@@ -2483,7 +2493,7 @@ function waOpen(date){
   </div>`, true);
   const pre = document.getElementById('wa-preview'); pre.value = waText(date, o);
 }
-document.addEventListener('input', e => { const g = e.target.closest && e.target.closest('.wa-grid'); if (g && e.target.id !== 'wa-preview') waSync(g.dataset.date); });
+document.addEventListener('input', e => { const g = e.target.closest && e.target.closest('.wa-grid'); if (!g || e.target.id === 'wa-preview') return; if (e.target.id === 'wa-calon') waCalonTouched = true; waSync(g.dataset.date); });
 document.addEventListener('change', e => { const g = e.target.closest && e.target.closest('.wa-grid'); if (g && e.target.id === 'wa-pic') waSync(g.dataset.date); });
 
 /* ---- Klien ---- */
@@ -3708,6 +3718,7 @@ const ACTS = {
     myNotifs().forEach(n => { if (!n.readBy.includes(me.id)) n.readBy.push(me.id); }); save(); render(); openModal('Notifikasi', notifBody()); toast('Semua notifikasi ditandai dibaca'); },
   async notifPerm(){ try { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Notifikasi browser aktif' : 'Izin notifikasi browser tidak diberikan'); } catch (e) { toast('Browser ini tidak mendukung notifikasi'); } openModal('Notifikasi', notifBody()); },
   waOpen(d){ waOpen(d.d || ui.dDate || NEXT_WD); },
+  waCalonReset(d, el){ const g = el.closest('.wa-grid'); const c = document.getElementById('wa-calon'); c.value = waCalon(); waCalonTouched = false; const n = (S.waNotes ||= {})[g.dataset.date]; if (n) n.calonEdit = false; waSync(g.dataset.date); toast(c.value ? 'Calon klien diisi ulang dari proposal terkirim' : 'Belum ada proposal berstatus Terkirim'); },
   async waCopy(){ const t = document.getElementById('wa-preview').value; try { await navigator.clipboard.writeText(t); toast('Teks laporan disalin. Tempel di WhatsApp.'); } catch (e) { const el = document.getElementById('wa-preview'); el.removeAttribute('readonly'); el.select(); document.execCommand('copy'); el.setAttribute('readonly', ''); toast('Teks laporan disalin'); } },
   waDl(d){ const t = document.getElementById('wa-preview').value; saveFile(`Laporan_Harian_WA_${d.d}.txt`, new Blob([t], {type:'text/plain;charset=utf-8'})); },
   waSend(){ const o = waRead(); const t = document.getElementById('wa-preview').value; const u = (o.phone ? `https://wa.me/${o.phone}` : 'https://wa.me/') + '?text=' + encodeURIComponent(t); const w = window.open(u, '_blank', 'noopener'); if (!w) toast('Jendela WhatsApp diblokir browser. Gunakan Salin teks.'); },
