@@ -193,6 +193,14 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .icon-btn{position:relative;display:inline-grid;place-items:center;width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface);cursor:pointer;color:var(--fg)}
 .icon-btn .dot{position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;border-radius:9px;background:var(--bad);color:#fff;font-size:10.5px;font-weight:700;display:grid;place-items:center;padding:0 4px}
 .menu-btn{display:none}
+.side-btn{display:inline-grid}
+.side-btn .ic{transition:transform .2s ease}
+.app.side-hidden .side-btn .ic{transform:scaleX(-1)}
+@media (min-width:881px){
+  .app{transition:grid-template-columns .2s ease}
+  .app.side-hidden{grid-template-columns:0 minmax(0,1fr)}
+  .app.side-hidden .side{visibility:hidden;overflow:hidden;border-right:0;padding-inline:0}
+}
 .scrim{display:none}
 .view{display:flex;flex-direction:column;gap:18px;padding-block:24px 56px;padding-left:max(28px,env(safe-area-inset-left,0px));padding-right:max(28px,env(safe-area-inset-right,0px));max-width:1440px;width:100%}
 
@@ -486,6 +494,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
   .app.nav-open .side{transform:none}
   .app.nav-open .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:30}
   .menu-btn{display:inline-grid}
+  .side-btn{display:none}
   .today{display:none}
   .top{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
   .view{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:18px 48px}
@@ -1176,7 +1185,7 @@ function renderApp(){
     <div class="nav-group"><button class="nav-more" data-act="navMore" aria-expanded="${moreOpen}">${ic(moreOpen ? 'left' : 'menu')}<span>${moreOpen ? 'Sembunyikan menu lainnya' : 'Menu lainnya (' + rest.length + ')'}</span></button>
     ${moreOpen ? groups.map(([g, gl]) => { const its = rest.filter(n => n[4] === g); return its.length ? `<div class="nav-label">${gl}</div>${its.map(navBtn).join('')}` : ''; }).join('') : ''}</div>`;
   const bellN = me.role === 'associate' ? lateMine + (dailyOf(me.id, NEXT_WD) ? 0 : 1) : appr;
-  return `<div class="app ${ui.navOpen ? 'nav-open' : ''}">
+  return `<div class="app ${ui.navOpen ? 'nav-open' : ''} ${sideHidden() ? 'side-hidden' : ''}">
     <aside class="side" aria-label="Navigasi utama">
       <div class="side-brand"><img class="side-logo" src="${LOGO}" alt="Budihardjo Hardisurjo &amp; Partners, Law Firm - Advocates and Legal Consultants" width="722" height="124"><div class="side-app"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 0c.8 6.2 5 10.6 12 12-7 1.4-11.2 5.8-12 12-.8-6.2-5-10.6-12-12 7-1.4 11.2-5.8 12-12z" fill="currentColor"/></svg>Lawyer Desk</div></div>
       <span class="role-tag">${ROLE[me.role]}</span>
@@ -1189,7 +1198,7 @@ function renderApp(){
     <div class="scrim" data-act="closeNav"></div>
     <div class="main">
       <header class="top">
-        <button class="icon-btn menu-btn" data-act="openNav" aria-label="Buka menu">${ic('menu')}</button>
+        <button class="icon-btn menu-btn" data-act="openNav" aria-label="Buka menu">${ic('menu')}</button><button class="icon-btn side-btn" data-act="toggleSide" aria-label="${sideHidden() ? 'Tampilkan' : 'Sembunyikan'} menu samping" aria-pressed="${sideHidden()}" title="${sideHidden() ? 'Tampilkan' : 'Sembunyikan'} menu samping (Ctrl + \\)">${ic('left')}</button>
         <span class="page-ic">${ic(cur[2])}</span><div class="top-title"><h1>${cur[1]}</h1><div class="top-desc">${PAGE_DESC[cur[0]] || ""}</div></div>
         <div class="top-r"><span class="today">${fLong(TODAY)}</span>
           <button class="icon-btn" data-act="bell" aria-label="Notifikasi">${ic('bell')}${bellN ? `<span class="dot">${bellN}</span>` : ''}</button></div>
@@ -3568,6 +3577,7 @@ function done(msg){ save(); closeModal(); render(); toast(msg); }
 const ACTS = {
   go(d){ ui.view = d.v; if (d.tab) ui.dTab = d.tab; ui.navOpen = false; closeModal(); render(); window.scrollTo(0,0); },
   openNav(){ ui.navOpen = true; render(); },
+  toggleSide(){ toggleSide(); },
   closeNav(){ ui.navOpen = false; render(); },
   bell(){ ACTS.go({v: me.role === 'associate' ? 'tasks' : 'approvals'}); },
   logout(){ store.del(SKEY); me = null; ui.navOpen = false; ui.loginUser = ''; render(); },
@@ -3810,6 +3820,9 @@ document.addEventListener('input', e => {
   if (n && n.tagName === 'INPUT') { n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} }
 });
 modal.addEventListener('mousedown', e => { if (e.target === modal) closeModal(); });
+function sideHidden(){ try { return localStorage.getItem('bhp-side') === 'hidden'; } catch (e) { return false; } }
+function toggleSide(){ try { localStorage.setItem('bhp-side', sideHidden() ? 'shown' : 'hidden'); } catch (e) {} render(); const b = document.querySelector('.side-btn'); if (b) b.focus(); setTimeout(gLiveSync, 220); }
+document.addEventListener('keydown', e => { if (me && (e.ctrlKey || e.metaKey) && e.key === '\\' && !e.altKey) { e.preventDefault(); toggleSide(); } });
 document.addEventListener('keydown', e => { if (e.target && e.target.id === 'cm-text' && e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.target.form.requestSubmit(); return; } if (e.key === 'Escape') { if (!modal.hidden) closeModal(); else if (ui.navOpen) { ui.navOpen = false; render(); } } });
 
 function toast(msg){
