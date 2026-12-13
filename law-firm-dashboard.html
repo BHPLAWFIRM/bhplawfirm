@@ -2074,15 +2074,19 @@ function qMeters(doc, y, c, ym){
     bBar(doc, WM, y + 2.4, W - 2*WM, 3.4, u, sv.quota); y += 13; });
   doc.setTextColor(...INK); return y + 1;
 }
-const qCard = (doc, y, c) => { const st = contractState(c); return bCard(doc, y, [['Klien', c.name], ['PIC klien', c.pic || '-'], ['Periode kontrak', `${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}`], ['Status kontrak', st + (st === 'Segera berakhir' ? ` (${daysFrom(c.retainer.end)} hari lagi)` : ''), st === 'Kontrak berakhir' ? BAD : st === 'Segera berakhir' ? GOLD : OKC], ['Jasa hukum dalam retainer', c.retainer.services.map(sv => `${sv.name} (${sv.quota} ${sv.unit}/bulan)`).join(', '), null, true]]); };
+const qCard = (doc, y, c) => { const st = contractState(c); return bCard(doc, y, [['Klien', c.name], ['PIC klien', c.pic || '-'], ['Periode kontrak', `${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}`], ['Status kontrak', st + (st === 'Segera berakhir' ? ` (${daysFrom(c.retainer.end)} hari lagi)` : ''), st === 'Kontrak berakhir' ? BAD : st === 'Segera berakhir' ? GOLD : OKC], ['Jasa hukum dalam retainer', c.retainer.services.map((sv, k) => `${k + 1}. ${sv.name}: ${sv.quota} ${sv.unit} per bulan`).join('\n'), null, true]]); };
 function qClient(doc, y, c, ym, no){
   y = wHeading(doc, y, no[0], 'Informasi kontrak'); y = qCard(doc, y, c);
-  y = wHeading(doc, y, no[1], 'Pemakaian kuota ' + ymLabel(ym)); y = pdfPara(doc, y, quotaSentence(c, ym), 9.5); y = qMeters(doc, y + 2, c, ym);
-  y = wHeading(doc, y, no[2], 'Rincian pekerjaan ' + ymLabel(ym));
+  y = wHeading(doc, y, no[1], 'Pemakaian kuota ' + ymLabel(ym));
+  y = pdfPara(doc, y, `Pada ${ymLabel(ym)}, pemakaian jasa hukum ${c.name} adalah sebagai berikut:`, 9.5);
+  y = wBullets(doc, y - 1, c.retainer.services.map(sv => { const u = svcUsed(c.id, sv.name, ym), left = sv.quota - u; return `${sv.name}: ${u} dari ${sv.quota} ${sv.unit} terpakai (${left > 0 ? 'sisa ' + left + ' ' + sv.unit : left === 0 ? 'kuota habis' : 'melebihi kuota ' + (-left) + ' ' + sv.unit}).`; }), true);
+  { const st = contractState(c); y = pdfPara(doc, y - 1, st === 'Kontrak berakhir' ? `Kontrak retainer telah berakhir pada ${fLong(c.retainer.end)}.` : st === 'Segera berakhir' ? `Kontrak retainer akan berakhir pada ${fLong(c.retainer.end)} (${daysFrom(c.retainer.end)} hari lagi).` : `Kontrak berlaku sampai ${fLong(c.retainer.end)}.`, 9.5); }
+  y = qMeters(doc, y + 2, c, ym);
+  y = wHeading(doc, wNeed(doc, y, 50), no[2], 'Rincian pekerjaan ' + ymLabel(ym));
   const rows = quotaUsageRows(c, ym);
   y = pdfPara(doc, y, rows.length ? `${rows.length} pekerjaan tercatat selama ${ymLabel(ym)}, diurutkan berdasarkan tanggal.` : `Belum ada pekerjaan yang tercatat untuk ${ymLabel(ym)}.`, 9.5);
   if (rows.length) y = tbl(doc, y, USAGE_COLS[0], rows, USAGE_COLS[1]);
-  const months = quotaMonths(c, ym);
+  const months = quotaMonths(c, ym).slice(-6);
   if (months.length > 1 && no[3]) {
     y = wHeading(doc, y, no[3], 'Rekap pemakaian per bulan');
     y = pdfPara(doc, y, `Pemakaian ${months.length} bulan terakhir selama masa kontrak, dimulai dari bulan terbaru.`, 9.5);
@@ -2091,7 +2095,7 @@ function qClient(doc, y, c, ym, no){
   return y;
 }
 function qClose(doc, y){
-  y = wNeed(doc, y + 2, 24);
+  y = wNeed(doc, y + 2, 16);
   doc.setFillColor(...GOLDT); const W = doc.internal.pageSize.getWidth(); doc.setFont('helvetica','normal'); doc.setFontSize(8.8);
   const t = doc.splitTextToSize(pdfText('Laporan ini disusun dari catatan pekerjaan tim Budihardjo Hardisurjo & Partners. Pemakaian yang melebihi kuota dapat dibahas bersama sesuai ketentuan perjanjian retainer. Apabila ada pertanyaan atas laporan ini, silakan menghubungi PIC kami.'), W - 2*WM - 10);
   const h = t.length * 4.3 + 6; doc.roundedRect(WM, y, W - 2*WM, h, 1.6, 1.6, 'F'); doc.setFillColor(...GOLD); doc.rect(WM, y + 2.5, 1.1, h - 5, 'F');
@@ -3552,10 +3556,10 @@ function wHeading(doc, y, no, label){
   doc.setTextColor(...INK); return y + 10;
 }
 function wSub(doc, y, label){ y = wNeed(doc, y + 1, 22); doc.setFillColor(...GOLD); doc.rect(WM, y - 2.8, 1.6, 3.2, 'F'); doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...NAVY); doc.text(pdfText(label), WM + 3.6, y); doc.setTextColor(...INK); return y + 4.5; }
-function wBullets(doc, y, items){
+function wBullets(doc, y, items, num){
   const W = doc.internal.pageSize.getWidth();
-  items.forEach(t => { doc.setFont('helvetica','normal'); doc.setFontSize(10); const lines = doc.splitTextToSize(pdfText(t), W - 2*WM - 6);
-    y = wNeed(doc, y, lines.length * 4.7 + 1); doc.setFillColor(...GOLD); doc.circle(WM + 1.6, y - 1.2, 0.9, 'F'); doc.setTextColor(45,45,45);
+  items.forEach((t, k) => { doc.setFont('helvetica','normal'); doc.setFontSize(10); const lines = doc.splitTextToSize(pdfText(t), W - 2*WM - 6);
+    y = wNeed(doc, y, lines.length * 4.7 + 1); if (num) { doc.setFont('helvetica','bold'); doc.setTextColor(...GOLD); doc.text(`${k + 1}.`, WM, y); doc.setFont('helvetica','normal'); } else { doc.setFillColor(...GOLD); doc.circle(WM + 1.6, y - 1.2, 0.9, 'F'); } doc.setTextColor(45,45,45);
     doc.text(lines, WM + 6, y, {lineHeightFactor:1.35}); y += lines.length * 4.7 + 1.8; });
   doc.setTextColor(...INK); return y + 1.5;
 }
@@ -3563,7 +3567,7 @@ const WTBL = draw => ({theme:'plain', rowPageBreak:'avoid', styles:{font:'helvet
   headStyles:{fontStyle:'bold', fontSize:8, textColor:NAVY, fillColor:TINT}, alternateRowStyles:{fillColor:ZEBRA}, margin:{left:WM, right:WM, top:22, bottom:16},
   didDrawCell:d => { const doc = d.doc; if (d.section === 'head') { doc.setDrawColor(...NAVY); doc.setLineWidth(0.35); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); }
     else if (d.section === 'body') { doc.setDrawColor(...LINE); doc.setLineWidth(0.12); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); if (draw) draw(d); } }});
-const tbl = (doc, y, head, body, colStyles, draw) => { doc.autoTable({...WTBL(draw), startY:y, ...numbered(head, body, colStyles)}); return doc.lastAutoTable.finalY + 6; };
+const tbl = (doc, y, head, body, colStyles, draw) => { y = wNeed(doc, y, 20); doc.autoTable({...WTBL(draw), startY:y, ...numbered(head, body, colStyles)}); return doc.lastAutoTable.finalY + 6; };
 /* kolom bar: isi sel '' dan kirim fungsi rasio per baris (indeks baris body) */
 const barDraw = (col, ratio, good) => d => { if (d.column.index !== col + 1) return; const r = ratio(d.row.index); if (!r) return; bBar(d.doc, d.cell.x + 2.2, d.cell.y + d.cell.height / 2 - 1.4, d.cell.width - 4.4, 2.8, r[0], r[1], good); };
 const wKv = (doc, y, rows) => { doc.autoTable({...WTBL(), alternateRowStyles:{}, startY:y, body:rows.map(r => [pdfText(r[0]), pdfText(r[1])]), columnStyles:{0:{cellWidth:56, textColor:[90,90,90]}, 1:{fontStyle:'bold', textColor:NAVY}}}); return doc.lastAutoTable.finalY + 6; };
@@ -3597,7 +3601,7 @@ function weekExtra(x){
   return x.__ex = {a, b, events, steps, tasksDue, lateTasks, ending, over, missing, notes};
 }
 const WSEC = {
-  ringkasan(doc, x, y){ return wBullets(doc, y, weeklySummary(x)); },
+  ringkasan(doc, x, y){ return wBullets(doc, y, weeklySummary(x), true); },
   perhatian(doc, x, y){
     const ex = weekExtra(x);
     y = pdfPara(doc, y, ex.notes.length ? `Ada ${ex.notes.length} hal yang perlu ditindaklanjuti. Daftar ini disusun dari data perkara, tagihan, tugas, dan laporan harian, dimulai dari yang paling mendesak.` : 'Tidak ada hal mendesak yang perlu ditindaklanjuti minggu ini. Semua perkara, tagihan, dan tugas berjalan sesuai jadwal.');
@@ -3706,8 +3710,8 @@ function buildWeeklyPDF(ids){
     y = wNeed(doc, y + 4, 46);
     y = pdfPara(doc, y, 'Demikian laporan ini kami sampaikan. Apabila ada hal yang perlu dibahas lebih lanjut, kami siap menjelaskan. Atas perhatiannya kami ucapkan terima kasih.', 10);
     doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(...INK); doc.text('Hormat kami,', WM, y + 4);
-    doc.setFont('helvetica','bold'); doc.setTextColor(...NAVY); doc.text(pdfText(me.name), WM, y + 22); doc.setDrawColor(...GOLD); doc.setLineWidth(0.5); doc.line(WM, y + 24, WM + 40, y + 24);
-    doc.setFont('helvetica','normal'); doc.setTextColor(...GREY); doc.text(pdfText(ROLE[me.role] + ', Budihardjo Hardisurjo & Partners'), WM, y + 28.5); doc.setTextColor(...INK);
+    doc.setDrawColor(...GOLD); doc.setLineWidth(0.5); doc.line(WM, y + 24, WM + 45, y + 24);
+    doc.setFont('helvetica','bold'); doc.setTextColor(...NAVY); doc.text(pdfText(ROLE[me.role]), WM, y + 29); doc.setTextColor(...INK);
     doc.setPage(toc.page);
     doc.__sec.forEach((s, k) => { const c = Math.floor(k / toc.rows), r = k % toc.rows, xx = WM + 5 + c * toc.cw, yy = toc.y + r * 6.2;
       doc.setFont('helvetica','bold'); doc.setFontSize(8.6); doc.setTextColor(...GOLD); doc.text(String(k + 1).padStart(2, '0'), xx, yy);
