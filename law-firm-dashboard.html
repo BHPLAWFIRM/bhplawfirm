@@ -796,6 +796,18 @@ body{font-size:14.5px}
 .leg-radio{display:flex;flex-direction:column;gap:6px}
 .leg-radio label{display:flex;gap:8px;align-items:center;font-weight:500;flex-wrap:wrap}
 @media (max-width:640px){.leg-row{grid-template-columns:1fr 38px}.leg-row .lg-s,.leg-row .lg-u{grid-column:1 / 2}.leg-row .btn{grid-row:1;grid-column:2}}
+.nt-list{display:flex;flex-direction:column;gap:4px;max-height:60vh;overflow:auto;margin:0 -4px;padding:0 4px}
+.nt-sec{font-size:11.5px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:10px 0 4px}
+.nt-item{display:flex;gap:12px;align-items:flex-start;text-align:left;width:100%;padding:10px 12px;border-radius:12px;border:1px solid transparent;background:none;font:inherit;color:inherit;cursor:pointer}
+.nt-item:hover{background:var(--soft,#f4f6fb)}
+.nt-item.unread{background:#eef3ff;border-color:#dbe5ff}
+.nt-item.unread .nt-t::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--accent);margin-left:6px;vertical-align:middle}
+.nt-ic{flex:none;width:34px;height:34px;border-radius:10px;display:grid;place-items:center;background:#eef1f7;color:var(--accent)}
+.nt-ic svg{width:17px;height:17px}.nt-ic.bad{background:#fdeceb;color:var(--bad)}.nt-ic.warn{background:#fff4e0;color:#b26a00}.nt-ic.task{background:#e8f6ee;color:#1d8a4e}
+.nt-tx{display:flex;flex-direction:column;gap:2px;min-width:0}.nt-t{font-size:13.5px;line-height:1.4}
+.wa-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:20px}
+.wa-pre{width:100%;min-height:460px;font:13px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:#f3f7f2;border:1px solid #d6e6d2;border-radius:12px;padding:14px;white-space:pre-wrap;resize:vertical}
+@media (max-width:820px){.wa-grid{grid-template-columns:1fr}.wa-pre{min-height:320px}}
 </style>
 
 <div id="root"></div>
@@ -1140,7 +1152,7 @@ function pending(){
   };
 }
 const approvalCount = () => { const p = pending(); return me.role === 'ma' ? p.rv : me.role === 'mp' ? p.inv + p.pic : 0; };
-const logAct = text => { S.log.unshift({t:Date.now(), who:me.id, text}); S.log = S.log.slice(0,40); };
+const logAct = (text, o) => { S.log.unshift({t:Date.now(), who:me.id, text}); S.log = S.log.slice(0,40); try { notifyAct(text, o || {}); } catch (e) {} };
 
 /* ============ Icons ============ */
 const P = {
@@ -1340,7 +1352,7 @@ function renderApp(){
   const rest = items.filter(n => !prim.includes(n));
   const nav = `<div class="nav-group">${prim.map(navBtn).join('')}</div>
     <div class="nav-group">${groups.map(([g, gl]) => { const its = rest.filter(n => n[4] === g); return its.length ? `<div class="nav-label">${gl}</div>${its.map(navBtn).join('')}` : ''; }).join('')}</div>`;
-  const bellN = me.role === 'associate' ? lateMine + (dailyOf(me.id, NEXT_WD) ? 0 : 1) : appr;
+  const bellN = notifCount(); if (ui.introFor !== me.id) { ui.introFor = me.id; setTimeout(notifIntro, 700); }
   return `<div class="app ${ui.navOpen ? 'nav-open' : ''} ${sideHidden() ? 'side-hidden' : ''}">
     <aside class="side" aria-label="Navigasi utama">
       <div class="side-brand"><img class="side-logo" src="${LOGO}" alt="Budihardjo Hardisurjo &amp; Partners, Law Firm - Advocates and Legal Consultants" width="722" height="124"><div class="side-app"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 0c.8 6.2 5 10.6 12 12-7 1.4-11.2 5.8-12 12-.8-6.2-5-10.6-12-12 7-1.4 11.2-5.8 12-12z" fill="currentColor"/></svg>Lawyer Desk</div></div>
@@ -2043,7 +2055,7 @@ function dailyTeam(){
   const sent = reps.filter(x => x.r); const items = sent.flatMap(x => x.r.items);
   const past = d < TODAY;
   const dueToday = items.filter(i => i.deadline === d).length;
-  return `<div class="toolbar"><button class="icon-btn" data-act="dMove" data-n="-1" aria-label="Hari kerja sebelumnya">${ic('left')}</button><h2 style="font-size:17px;font-weight:600;min-width:220px;text-align:center">${fLong(d)}</h2><button class="icon-btn" data-act="dMove" data-n="1" aria-label="Hari kerja berikutnya">${ic('right')}</button>${d !== NEXT_WD ? `<button class="btn sm" data-act="set" data-k="dDate" data-val="${NEXT_WD}">Hari kerja berikutnya</button>` : ''}</div>
+  return `<div class="toolbar"><button class="icon-btn" data-act="dMove" data-n="-1" aria-label="Hari kerja sebelumnya">${ic('left')}</button><h2 style="font-size:17px;font-weight:600;min-width:220px;text-align:center">${fLong(d)}</h2><button class="icon-btn" data-act="dMove" data-n="1" aria-label="Hari kerja berikutnya">${ic('right')}</button>${d !== NEXT_WD ? `<button class="btn sm" data-act="set" data-k="dDate" data-val="${NEXT_WD}">Hari kerja berikutnya</button>` : ''}<button class="btn primary sm" style="margin-left:auto" data-act="waOpen" data-d="${d}">${ic('chat')}Laporan WhatsApp</button></div>
   <div class="kpis">
     ${kpi('Sudah mengirim', `${sent.length} <span class="sub" style="font-size:15px">/ ${rs.length}</span>`, progress(rs.length ? sent.length/rs.length : 0, sent.length < rs.length) + `<span>${reps.filter(x => !x.r).map(x => esc(x.u.short)).join(', ') || 'Semua anggota sudah mengirim'}${reps.some(x => !x.r) ? ' belum mengirim' : ''}</span>`)}
     ${kpi('Kegiatan direncanakan', items.length, `${new Set(items.map(i => i.matterId).filter(Boolean)).size} perkara tercakup`)}
@@ -2066,7 +2078,7 @@ function dailyForm(date){
       <div class="svc-row sub d-head" style="font-size:11.5px"><span>Perkara</span><span>Rencana kegiatan</span><span>Deadline tugas</span><span></span></div>
       <div id="dl-rows" class="svc-list">${rows.map(dRow).join('')}</div>
       <div class="toolbar"><button type="button" class="btn sm" data-act="dAdd">${ic('plus')}Tambah kegiatan</button><button type="button" class="btn sm" data-act="dPull">${ic('check')}Ambil dari tugas saya</button></div>
-      <span class="hint">"Ambil dari tugas saya" menambahkan tugas terbuka Anda beserta tenggatnya.</span></div>
+      <span class="hint">"Ambil dari tugas saya" menambahkan tugas terbuka Anda beserta tenggatnya. Tulis <b>*kata*</b> untuk huruf tebal di laporan WhatsApp.</span></div>
     ${foot(rep ? 'Simpan perubahan' : 'Kirim laporan')}</form>`, true);
 }
 function dView(id){
@@ -2574,6 +2586,107 @@ document.addEventListener('change', e => {
     if (fl.size > 2 * 1024 * 1024) { toast('File terlalu besar (maksimal 2 MB).'); return; }
     const rd = new FileReader(); rd.onload = () => legLoadText(String(rd.result || ''), fl.name); rd.onerror = () => toast('File tidak bisa dibaca.'); rd.readAsText(fl); }
 });
+
+/* ---- Notifikasi: tenggat, tugas baru, dan semua pembaruan ---- */
+const canSee = (u, view) => { const n = NAV.find(x => x[0] === view); return !n || n[3].includes(u.role); };
+function notifyAct(text, o){
+  if (!me) return; const N = (S.notifs ||= []); const view = o.view || ui.view;
+  const others = S.users.filter(u => u.active && u.id !== me.id);
+  const to = [...new Set((o.to || []).filter(id => id && id !== me.id && others.some(u => u.id === id)))];
+  if (to.length) N.unshift({id:uid('n'), at:Date.now(), by:me.id, to, text:o.msg || text, kind:o.kind || 'update', view, readBy:[]});
+  if (!o.only) { const mm = o.m ? matter(o.m) : null; const rel = mm ? [mm.picMain, ...(mm.picSupport || []), ...(mm.team || [])] : [];
+    const rest = others.filter(u => !to.includes(u.id) && canSee(u, view) && (u.role !== 'associate' || rel.includes(u.id))).map(u => u.id); if (rest.length) N.unshift({id:uid('n'), at:Date.now(), by:me.id, to:rest, text, kind:'update', view, readBy:[]}); }
+  S.notifs = N.slice(0, 300);
+}
+const myNotifs = () => (S.notifs || []).filter(n => n.to.includes(me.id));
+const seenKeys = () => ((S.notifSeen ||= {})[me.id] ||= []);
+function deadlineNotes(){
+  const out = []; const role = me.role; const all = role !== 'associate';
+  const when = n => n < 0 ? `lewat ${-n} hari` : n === 0 ? 'hari ini' : n === 1 ? 'besok' : `${n} hari lagi`;
+  const lvl = n => n <= 0 ? 'bad' : 'warn';
+  const mIds = new Set(myMatters().map(m => m.id));
+  if (role !== 'mp') S.tasks.filter(t => t.status !== 'Selesai' && t.due && (t.assignee === me.id || role === 'ma')).forEach(t => { const n = daysFrom(t.due); if (n > 1) return;
+    out.push({key:`t:${t.id}:${t.due}:${n < 0 ? 'x' : n}`, level:lvl(n), icon:'check', text:`Tenggat tugas ${when(n)}: ${t.title}`, sub:(t.assignee !== me.id ? user(t.assignee).short + ' · ' : '') + (t.matterId && matter(t.matterId) ? matter(t.matterId).title : 'Internal'), view:'tasks', at:t.due}); });
+  S.events.filter(e => (all || !e.matterId || mIds.has(e.matterId))).forEach(e => { const n = daysFrom(e.date); if (n < 0 || n > 1) return;
+    out.push({key:`e:${e.id}:${e.date}:${n}`, level:n === 0 ? 'bad' : 'warn', icon:'calendar', text:`${e.type} ${when(n)} pukul ${e.time} WIB: ${e.title}`, sub:e.location || (e.matterId && matter(e.matterId) ? matter(e.matterId).title : 'Internal'), view:'calendar', at:e.date}); });
+  (all ? S.matters : myMatters()).filter(m => m.status !== 'Selesai' && m.status !== 'On Hold').forEach(m => { const l = latest(m); if (!l || !l.nextDate) return; const n = daysFrom(l.nextDate); if (n > 2) return;
+    out.push({key:`m:${m.id}:${l.id}:${n < 0 ? 'x' : n}`, level:lvl(n), icon:'pulse', text:`Target langkah ${when(n)}: ${l.next || 'langkah selanjutnya'}`, sub:m.title, view:'tracking', at:l.nextDate}); });
+  if (role !== 'mp') S.dailies.filter(r => r.userId === me.id && r.date >= TODAY).flatMap(r => r.items.map(it => ({r, it}))).forEach(({r, it}) => { if (!it.deadline || it.status === 'Selesai') return; const n = daysFrom(it.deadline); if (n > 1) return;
+    out.push({key:`d:${it.id}:${it.deadline}:${n < 0 ? 'x' : n}`, level:lvl(n), icon:'clock', text:`Deadline kegiatan ${when(n)}: ${it.text.replace(/\*/g, '')}`, sub:'Laporan harian ' + fShort(r.date), view:'daily', at:it.deadline}); });
+  if (all) S.invoices.filter(i => i.status === 'Terkirim' && i.due).forEach(i => { const n = daysFrom(i.due); if (n > 3) return;
+    out.push({key:`i:${i.id}:${i.due}:${n < 0 ? 'x' : n}`, level:n < 0 ? 'bad' : 'warn', icon:'receipt', text:n < 0 ? `Tagihan ${i.no} lewat jatuh tempo ${-n} hari` : `Tagihan ${i.no} jatuh tempo ${when(n)}`, sub:client(i.clientId).name, view:'billing', at:i.due}); });
+  if (all) S.clients.filter(c => c.engagement === 'Retainer' && c.retainer && c.retainer.end).forEach(c => { const n = daysFrom(c.retainer.end); if (n < 0 || n > 30) return;
+    out.push({key:`r:${c.id}:${c.retainer.end}`, level:'warn', icon:'gauge', text:`Kontrak retainer berakhir ${when(n)}`, sub:c.name, view:'retainer', at:c.retainer.end}); });
+  if (role !== 'mp' && !dailyOf(me.id, NEXT_WD)) out.push({key:`h:${NEXT_WD}`, level:'warn', icon:'clock', text:`Laporan harian untuk ${fLong(NEXT_WD)} belum dikirim`, sub:'Kirim paling lambat hari ini (H-1)', view:'daily', at:TODAY});
+  return out.sort((a, b) => (a.level === b.level ? 0 : a.level === 'bad' ? -1 : 1) || String(a.at).localeCompare(String(b.at)));
+}
+function notifCount(){ const seen = new Set(seenKeys()); return deadlineNotes().filter(x => !seen.has(x.key)).length + myNotifs().filter(n => !n.readBy.includes(me.id)).length; }
+const ago = t => { const s = (Date.now() - t) / 1000; if (s < 60) return 'baru saja'; if (s < 3600) return Math.floor(s / 60) + ' menit lalu'; if (s < 86400) return Math.floor(s / 3600) + ' jam lalu'; const d = new Date(t); return d.toLocaleDateString('id-ID', {day:'numeric', month:'short'}) + ', ' + d.toLocaleTimeString('id-ID', {hour:'2-digit', minute:'2-digit'}); };
+const KIND_IC = {task:'check', review:'stamp', approval:'stamp', update:'pulse', pic:'usercog', invoice:'receipt'};
+function notifBody(){
+  const tab = ui.ntTab || 'all'; const seen = new Set(seenKeys());
+  const dl = deadlineNotes(); const up = myNotifs().slice(0, 80);
+  const dlH = dl.map(x => `<button class="nt-item ${seen.has(x.key) ? '' : 'unread'}" data-act="notifGo" data-k="${esc(x.key)}" data-v="${x.view}"><span class="nt-ic ${x.level}">${ic(x.icon)}</span><span class="nt-tx"><span class="nt-t">${esc(x.text)}</span><span class="sub">${esc(x.sub)}</span></span></button>`).join('');
+  const upH = up.map(n => `<button class="nt-item ${n.readBy.includes(me.id) ? '' : 'unread'}" data-act="notifGo" data-n="${n.id}" data-v="${n.view}"><span class="nt-ic ${n.kind === 'task' ? 'task' : ''}">${ic(KIND_IC[n.kind] || 'pulse')}</span><span class="nt-tx"><span class="nt-t"><b>${esc(user(n.by).short)}</b> ${esc(n.text)}</span><span class="sub">${ago(n.at)}</span></span></button>`).join('');
+  const sec = (t, h, e) => `<div class="nt-sec">${t}</div>${h || `<div class="sub" style="padding:8px 4px 14px">${e}</div>`}`;
+  const perm = 'Notification' in window && Notification.permission === 'default';
+  return `<div class="seg" role="tablist" style="margin-bottom:12px">${[['all','Semua'],['dl','Tenggat (' + dl.length + ')'],['up','Pembaruan']].map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" data-act="notifTab" data-t="${k}">${l}</button>`).join('')}</div>
+    <div class="nt-list">${tab !== 'up' ? sec('Tenggat & pengingat', dlH, 'Tidak ada tenggat dalam waktu dekat.') : ''}${tab !== 'dl' ? sec('Pembaruan terbaru', upH, 'Belum ada pembaruan dari tim.') : ''}</div>
+    <div class="form-foot" style="justify-content:space-between;flex-wrap:wrap">${perm ? btn(ic('bell') + 'Aktifkan notifikasi browser', 'notifPerm') : '<span></span>'}${btn(ic('check') + 'Tandai semua dibaca', 'notifReadAll', {}, 'primary')}</div>`;
+}
+function notifOpen(){ openModal('Notifikasi', notifBody()); }
+function notifIntro(){
+  if (!me) return; const n = notifCount(); if (!n) return;
+  toast(`Anda punya ${n} notifikasi baru. Klik ikon lonceng untuk melihat.`);
+  try { if ('Notification' in window && Notification.permission === 'granted') { const top = deadlineNotes()[0]; new Notification('BHP Lawyer Desk', {body:`${n} notifikasi baru` + (top ? ' · ' + top.text : '')}); } } catch (e) {}
+}
+
+/* ---- Laporan harian versi WhatsApp untuk Managing Partner ---- */
+const fLongD = s => parse(s).toLocaleDateString('id-ID', {day:'numeric', month:'long', year:'numeric'});
+const nick = id => { const u = user(id); return (u.nick || u.short || u.name || '').trim().split(/\s+/)[0] || '-'; };
+function waDefaults(date){
+  const cfg = S.waCfg || {}; const notes = (S.waNotes || {})[date] || {};
+  const props = (typeof PROP !== 'undefined' ? PROP.props : []).filter(p => p.status === 'Draft' || p.status === 'Terkirim');
+  const calon = props.map((p, i) => `${i + 1}. ${p.client} → ${p.services.join(' & ') || 'Jasa hukum'}${i === props.length - 1 ? '.' : ';'}`).join('\n');
+  return {greet:cfg.greet || 'Pak Budi', team:cfg.team || 'Tim BHP', phone:cfg.phone || '', pic:notes.pic !== undefined ? notes.pic : true, problem:notes.problem || '', solusi:notes.solusi || '', calon:notes.calon !== undefined ? notes.calon : calon};
+}
+function waText(date, o){
+  const hon = (o.greet.trim().split(/\s+/)[0] || 'Pak'); const L = [`Lapor ${o.greet.trim()},`, ''];
+  if (o.pic) { const ms = S.matters.filter(m => (m.status === 'Aktif' || m.status === 'Menunggu') && m.picMain);
+    ms.forEach(m => { const sup = (m.picSupport || []).filter(Boolean); L.push(`*${m.title}*`, `PIC Utama : *${nick(m.picMain)}*`, `PIC Pendamping : ${sup.length ? sup.map(x => `*${nick(x)}*`).join(', ') : `*${o.team}*`}`, ''); }); }
+  L.push(`Mohon izin ${hon}, berikut adalah pekerjaan dari ${o.team} pada hari, *${fLong(date)}*:`, '');
+  const reps = reporters().map(u => ({u, r:dailyOf(u.id, date)})).filter(x => x.r);
+  if (!reps.length) L.push('(Belum ada laporan harian untuk tanggal ini)', '');
+  reps.forEach(({u, r}, i) => { L.push(`${i + 1}. Pekerjaan *${nick(u.id)}* :`);
+    r.items.forEach(it => L.push(`- ${it.text.trim()}${it.deadline && it.deadline !== date ? ` (deadline: *${fLongD(it.deadline)}*)` : ''}`)); L.push(''); });
+  L.push('', 'Problem:', o.problem.trim(), '', 'Solusi:', o.solusi.trim(), '', 'Calon Klien:', o.calon.trim(), '', `Demikian, terima kasih ${o.greet.trim()} 🙏`);
+  return L.join('\n').replace(/\n{4,}/g, '\n\n\n');
+}
+function waRead(){ const g = id => (document.getElementById(id) || {}); return {greet:g('wa-greet').value || 'Pak Budi', team:g('wa-team').value || 'Tim BHP', phone:(g('wa-phone').value || '').replace(/\D/g, ''), pic:!!g('wa-pic').checked, problem:g('wa-problem').value || '', solusi:g('wa-solusi').value || '', calon:g('wa-calon').value || ''}; }
+let waTimer = null;
+function waSync(date){
+  const o = waRead(); const pre = document.getElementById('wa-preview'); if (pre) pre.value = waText(date, o);
+  clearTimeout(waTimer); waTimer = setTimeout(() => { { S.waCfg = {greet:o.greet, team:o.team, phone:o.phone}; (S.waNotes ||= {})[date] = {pic:o.pic, problem:o.problem, solusi:o.solusi, calon:o.calon}; save(); } }, 400);
+}
+function waOpen(date){
+  const o = waDefaults(date); const n = reporters().filter(u => dailyOf(u.id, date)).length;
+  openModal(`Laporan WhatsApp · ${fLong(date)}`, `<div class="wa-grid" data-date="${date}">
+    <div class="form">
+      <div class="note">${n} dari ${reporters().length} anggota sudah mengirim laporan untuk tanggal ini. Tulis <b>*kata*</b> di rencana kegiatan untuk huruf tebal di WhatsApp.</div>
+      <div class="form-row"><div class="field"><label for="wa-greet">Sapaan</label><input id="wa-greet" value="${esc(o.greet)}" placeholder="Pak Budi"></div><div class="field"><label for="wa-team">Nama tim</label><input id="wa-team" value="${esc(o.team)}"></div></div>
+      <label class="g-sugg" style="padding:0"><input type="checkbox" id="wa-pic" ${o.pic ? 'checked' : ''}> Sertakan daftar PIC perkara berjalan</label>
+      <div class="field"><label for="wa-problem">Problem</label><textarea id="wa-problem" rows="3" placeholder="Kendala hari ini (boleh dikosongkan)">${esc(o.problem)}</textarea></div>
+      <div class="field"><label for="wa-solusi">Solusi</label><textarea id="wa-solusi" rows="3">${esc(o.solusi)}</textarea></div>
+      <div class="field"><label for="wa-calon">Calon klien</label><textarea id="wa-calon" rows="5" placeholder="1. Nama calon klien → Jasa hukum;">${esc(o.calon)}</textarea><span class="hint">Terisi otomatis dari Proposal Jasa Hukum yang masih Draft atau Terkirim.</span></div>
+      <div class="field"><label for="wa-phone">Nomor WhatsApp tujuan (opsional)</label><input id="wa-phone" inputmode="tel" value="${esc(o.phone)}" placeholder="mis. 6281234567890"><span class="hint">Kosongkan untuk memilih kontak sendiri di WhatsApp.</span></div>
+    </div>
+    <div class="field"><label for="wa-preview">Pratinjau pesan</label><textarea id="wa-preview" class="wa-pre" readonly></textarea>
+      <div class="acts" style="flex-wrap:wrap">${btn(ic('copy') + 'Salin teks', 'waCopy', {}, 'primary')}${btn(ic('download') + 'Unduh (.txt)', 'waDl', {d:date})}${btn(ic('chat') + 'Kirim lewat WhatsApp', 'waSend')}</div></div>
+  </div>`, true);
+  const pre = document.getElementById('wa-preview'); pre.value = waText(date, o);
+}
+document.addEventListener('input', e => { const g = e.target.closest && e.target.closest('.wa-grid'); if (g && e.target.id !== 'wa-preview') waSync(g.dataset.date); });
+document.addEventListener('change', e => { const g = e.target.closest && e.target.closest('.wa-grid'); if (g && e.target.id === 'wa-pic') waSync(g.dataset.date); });
 
 /* ---- Klien ---- */
 function retCell(c, ym){
@@ -3506,7 +3619,7 @@ const FORMS = {
     const code = `${prefix}-${yr}-${String(n + 10).padStart(3,'0')}`;
     S.matters.unshift({id:uid('m'), code, title:d.title.trim(), clientId:d.clientId, area:d.area, caseNo:d.caseNo.trim(), lawan:d.lawan.trim(), lead:me.id, team:[], picMain:'', picSupport:[], status:'Aktif', opened:TODAY, updates:[{id:uid('p'), date:TODAY, status:'Perkara dibuka', desc:'Perkara dibuka. Usulan PIC diajukan ke Managing Partner.', next:d.next.trim(), nextDate:d.nextDate, by:me.id}]});
     S.picProposals.push({id:uid('q'), matterId:S.matters[0].id, picMain:d.picMain, picSupport:ps, note:d.note.trim(), by:me.id, date:TODAY, status:'Menunggu Persetujuan'});
-    logAct(`membuka perkara ${d.title.trim()} dan mengusulkan PIC`); done(`Perkara dibuka. Usulan PIC menunggu persetujuan Managing Partner.`);
+    logAct(`membuka perkara ${d.title.trim()} dan mengusulkan PIC`, {view:'approvals', kind:'pic', to:S.users.filter(u => u.active && u.role === 'mp').map(u => u.id), msg:`membuka perkara ${d.title.trim()} dan meminta persetujuan PIC`}); done(`Perkara dibuka. Usulan PIC menunggu persetujuan Managing Partner.`);
   },
   matterStatus(d, f){
     const m = matter(f.dataset.id); const was = m.status;
@@ -3525,7 +3638,7 @@ const FORMS = {
   },
   newTask(d){
     S.tasks.push({id:uid('t'), matterId:d.matterId, title:d.title.trim(), assignee:d.assignee || me.id, due:d.due, priority:d.priority, status:'Belum Mulai'});
-    logAct(`membuat tugas "${d.title.trim()}"` + (d.assignee && d.assignee !== me.id ? ' untuk ' + user(d.assignee).short : ''));
+    logAct(`membuat tugas "${d.title.trim()}"` + (d.assignee && d.assignee !== me.id ? ' untuk ' + user(d.assignee).short : ''), {view:'tasks', m:d.matterId, kind:'task', to:[d.assignee], msg:`memberi Anda tugas baru: "${d.title.trim()}"${d.due ? ' · tenggat ' + fShort(d.due) : ''}`});
     done('Tugas disimpan');
   },
   newEvent(d){
@@ -3595,7 +3708,7 @@ const FORMS = {
     const items = rows.map((x, k) => { const prev = old && old.items.find(o => o.text === x.text); return {id:uid('i'), ...x, status:prev ? prev.status : 'Rencana', note:prev ? prev.note : ''}; });
     const stamp = `${TODAY} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
     if (old) { old.items = items; old.submittedAt = stamp; } else S.dailies.push({id:uid('r'), userId:me.id, date:d.date, submittedAt:stamp, items});
-    logAct(`${old ? 'memperbarui' : 'mengirim'} laporan harian untuk ${fShort(d.date)} (${items.length} kegiatan)`);
+    logAct(`${old ? 'memperbarui' : 'mengirim'} laporan harian untuk ${fShort(d.date)} (${items.length} kegiatan)`, {view:'daily'});
     done(`Laporan harian untuk ${fLong(d.date)} ${old ? 'diperbarui' : 'terkirim'}`);
   },
   upload(d, f){
@@ -3661,19 +3774,19 @@ const FORMS = {
     const m = matter(f.dataset.id);
     if (d.nextDate && d.nextDate < d.date) { toast('Target langkah selanjutnya tidak boleh sebelum tanggal update.'); return; }
     (m.updates ||= []).push({id:uid('p'), date:d.date, status:d.status.trim(), desc:d.desc.trim(), next:d.next.trim(), nextDate:d.nextDate, by:me.id});
-    logAct(`memperbarui status ${m.title}: ${d.status.trim()}`); save(); render(); openTrack(m.id); toast('Update penanganan disimpan');
+    logAct(`memperbarui status ${m.title}: ${d.status.trim()}`, {view:'tracking', m:m.id}); save(); render(); openTrack(m.id); toast('Update penanganan disimpan');
   },
   proposePic(d, f){
     const m = matter(f.dataset.id); const ps = readSupport(f); if (ps === null) return;
     const old = pendingPic(m.id); if (old) old.status = 'Diganti';
     S.picProposals.push({id:uid('q'), matterId:m.id, picMain:d.picMain, picSupport:ps, note:d.note.trim(), by:me.id, date:TODAY, status:'Menunggu Persetujuan'});
-    logAct(`mengusulkan PIC ${m.title}: ${user(d.picMain).short}${ps.length ? ' didampingi ' + names(ps) : ''}`);
+    logAct(`mengusulkan PIC ${m.title}: ${user(d.picMain).short}${ps.length ? ' didampingi ' + names(ps) : ''}`, {view:'approvals', kind:'pic', to:S.users.filter(u => u.active && u.role === 'mp').map(u => u.id), msg:`meminta persetujuan PIC ${m.title}`});
     done('Usulan PIC dikirim ke Managing Partner');
   },
   rejectPic(d, f){
     const q = S.picProposals.find(x => x.id === f.dataset.id); const m = matter(q.matterId);
     Object.assign(q, {status:'Ditolak', decidedBy:me.id, decidedAt:TODAY, reason:d.reason.trim()});
-    logAct(`menolak usulan PIC ${m.title}`); done('Usulan PIC ditolak. Managing Associate dapat mengajukan ulang.');
+    logAct(`menolak usulan PIC ${m.title}`, {view:'pic', kind:'pic', to:[q.by]}); done('Usulan PIC ditolak. Managing Associate dapat mengajukan ulang.');
   },
   logUsage(d){
     const c = client(d.clientId); const sv = c.retainer.services.find(x => x.name === d.service); const qty = Math.round(parseFloat(d.qty) * 2) / 2;
@@ -3721,7 +3834,7 @@ const FORMS = {
     }
     if (no === nextInvNo()) S.invSeq++;
     S.invoices.push({id:uid('i'), no, clientId:d.clientId, matterId:d.matterId, basis:d.basis, termId, issued:d.issued, due:d.due, amount:amt, status:d.status});
-    logAct(`membuat tagihan ${no} senilai ${rpS(amt)} untuk ${c.name}`);
+    logAct(`membuat tagihan ${no} senilai ${rpS(amt)} untuk ${c.name}`, {view:'billing', kind:'invoice', to:d.status === 'Menunggu Persetujuan' ? S.users.filter(u => u.active && u.role === 'mp').map(u => u.id) : [], msg:`meminta persetujuan tagihan ${no} (${c.name}, ${rpS(amt)})`});
     done(d.status === 'Draft' ? 'Tagihan disimpan sebagai draf' : 'Tagihan diajukan ke Managing Partner');
   },
   saveUser(d, f){
@@ -3771,7 +3884,18 @@ const ACTS = {
   },
   toggleSide(){ toggleSide(); },
   closeNav(){ ui.navOpen = false; render(); },
-  bell(){ ACTS.go({v: me.role === 'associate' ? 'tasks' : 'approvals'}); },
+  bell(){ notifOpen(); },
+  notifTab(d){ ui.ntTab = d.t; openModal('Notifikasi', notifBody()); },
+  notifGo(d){ if (d.k) { const k = seenKeys(); if (!k.includes(d.k)) k.push(d.k); S.notifSeen[me.id] = k.slice(-400); }
+    if (d.n) { const n = (S.notifs || []).find(x => x.id === d.n); if (n && !n.readBy.includes(me.id)) n.readBy.push(me.id); }
+    save(); closeModal(); const v = NAV.find(x => x[0] === d.v && x[3].includes(me.role)) ? d.v : 'dashboard'; ACTS.go({v}); },
+  notifReadAll(){ const k = seenKeys(); deadlineNotes().forEach(x => { if (!k.includes(x.key)) k.push(x.key); }); S.notifSeen[me.id] = k.slice(-400);
+    myNotifs().forEach(n => { if (!n.readBy.includes(me.id)) n.readBy.push(me.id); }); save(); render(); openModal('Notifikasi', notifBody()); toast('Semua notifikasi ditandai dibaca'); },
+  async notifPerm(){ try { const r = await Notification.requestPermission(); toast(r === 'granted' ? 'Notifikasi browser aktif' : 'Izin notifikasi browser tidak diberikan'); } catch (e) { toast('Browser ini tidak mendukung notifikasi'); } openModal('Notifikasi', notifBody()); },
+  waOpen(d){ waOpen(d.d || ui.dDate || NEXT_WD); },
+  async waCopy(){ const t = document.getElementById('wa-preview').value; try { await navigator.clipboard.writeText(t); toast('Teks laporan disalin. Tempel di WhatsApp.'); } catch (e) { const el = document.getElementById('wa-preview'); el.removeAttribute('readonly'); el.select(); document.execCommand('copy'); el.setAttribute('readonly', ''); toast('Teks laporan disalin'); } },
+  waDl(d){ const t = document.getElementById('wa-preview').value; saveFile(`Laporan_Harian_WA_${d.d}.txt`, new Blob([t], {type:'text/plain;charset=utf-8'})); },
+  waSend(){ const o = waRead(); const t = document.getElementById('wa-preview').value; const u = (o.phone ? `https://wa.me/${o.phone}` : 'https://wa.me/') + '?text=' + encodeURIComponent(t); const w = window.open(u, '_blank', 'noopener'); if (!w) toast('Jendela WhatsApp diblokir browser. Gunakan Salin teks.'); },
   logout(){ store.del(SKEY); me = null; ui.navOpen = false; ui.loginUser = ''; render(); },
   fill(d){ ui.loginUser = d.u; ui.loginErr = ''; render(); const p = document.getElementById('lg-pass'); p.value = 'demo123'; document.getElementById('lg-user').value = d.u; p.focus(); },
   set(d){ ui[d.k] = d.val; render(); },
@@ -3779,13 +3903,13 @@ const ACTS = {
   openClient(d){ openClient(d.id); },
   move(d){ const t = S.tasks.find(x => x.id === d.id); t.status = d.to;
     const verb = {Dikerjakan: t.status === 'Dikerjakan' ? 'mengerjakan' : '', Review:'mengajukan review', Selesai:'menyelesaikan'}[d.to] || 'memperbarui';
-    logAct(`${verb}: ${t.title}`); save(); render(); if (!modal.hidden) openMatter(t.matterId); toast(`Tugas dipindah ke ${d.to}`); },
+    const was = d.from || ''; logAct(`${verb}: ${t.title}`, {view:'tasks', m:t.matterId, kind:d.to === 'Review' ? 'review' : 'task', to:d.to === 'Review' ? S.users.filter(u => u.active && u.role === 'ma').map(u => u.id) : [t.assignee], msg:d.to === 'Review' ? `mengajukan review tugas: ${t.title}` : `memindahkan tugas Anda "${t.title}" ke ${d.to}`}); save(); render(); if (!modal.hidden) openMatter(t.matterId); toast(`Tugas dipindah ke ${d.to}`); },
   pickDay(d){ ui.calSel = d.d; render(); },
   calMove(d){ const b = ui.calMonth ? parse(ui.calMonth) : new Date(T0.getFullYear(), T0.getMonth(), 1); ui.calMonth = iso(new Date(b.getFullYear(), b.getMonth() + (+d.n), 1)); render(); },
   calToday(){ ui.calMonth = null; ui.calSel = TODAY; render(); },
   invSet(d){ const i = S.invoices.find(x => x.id === d.id); i.status = d.s; if (d.s === 'Lunas') i.paidOn = TODAY;
     const msg = {Terkirim:'menyetujui dan mengirim tagihan', Lunas:'mencatat pembayaran tagihan', Draft:'mengembalikan tagihan', 'Menunggu Persetujuan':'mengajukan tagihan'}[d.s];
-    logAct(`${msg} ${i.no} (${client(i.clientId).name})`); save(); render();
+    logAct(`${msg} ${i.no} (${client(i.clientId).name})`, {view:'billing', kind:'invoice', to:d.s === 'Menunggu Persetujuan' ? S.users.filter(u => u.active && u.role === 'mp').map(u => u.id) : (d.s === 'Terkirim' || d.s === 'Draft') && me.role === 'mp' ? S.users.filter(u => u.active && u.role === 'ma').map(u => u.id) : []}); save(); render();
     toast({Terkirim:'Tagihan disetujui dan ditandai terkirim', Lunas:'Pembayaran dicatat', Draft:'Tagihan dikembalikan ke draf', 'Menunggu Persetujuan':'Tagihan diajukan ke Managing Partner'}[d.s]); },
   toggleUser(d){ const u = user(d.id); u.active = !u.active; logAct(`${u.active ? 'mengaktifkan' : 'menonaktifkan'} akun ${u.short}`); save(); render(); toast(`Akun ${u.short} ${u.active ? 'diaktifkan' : 'dinonaktifkan'}`); },
   doReset(){ S = seed(); save(); const keep = S.users.find(u => u.id === me.id); me = keep || null; if (!me) store.del(SKEY); closeModal(); render(); toast('Data demo dikembalikan'); },
@@ -3841,7 +3965,7 @@ const ACTS = {
   approvePic(d){ const q = S.picProposals.find(x => x.id === d.id); const m = matter(q.matterId);
     Object.assign(q, {status:'Disetujui', decidedBy:me.id, decidedAt:TODAY, reason:''});
     m.picMain = q.picMain; m.picSupport = q.picSupport.slice(); m.team = [...new Set([q.picMain, ...q.picSupport])]; m.picApprovedBy = me.id; m.picApprovedAt = TODAY;
-    logAct(`menyetujui PIC ${m.title}: ${user(q.picMain).short}${q.picSupport.length ? ' didampingi ' + names(q.picSupport) : ''}`);
+    logAct(`menyetujui PIC ${m.title}: ${user(q.picMain).short}${q.picSupport.length ? ' didampingi ' + names(q.picSupport) : ''}`, {view:'tracking', kind:'pic', m:m.id, to:[q.by, q.picMain, ...q.picSupport]});
     const reopen = !modal.hidden; save(); render(); if (reopen) openTrack(m.id); toast(`PIC ${m.title} disetujui dan berlaku`); },
   cancelPic(d){ const q = S.picProposals.find(x => x.id === d.id); q.status = 'Dibatalkan'; logAct(`membatalkan usulan PIC ${matter(q.matterId).title}`); const reopen = !modal.hidden; save(); render(); if (reopen) openTrack(q.matterId); toast('Usulan PIC dibatalkan'); },
   addSup(){ const box = document.getElementById('sup-rows'); box.insertAdjacentHTML('beforeend', supRow('')); box.lastElementChild.querySelector('select').focus(); },
