@@ -1863,42 +1863,64 @@ function pdfSub(doc, y, text){
   doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.setTextColor(...INK); doc.text(pdfText(text), PM, y); return y + 3;
 }
 const USAGE_COLS = [['Tanggal','Jasa hukum','Uraian pekerjaan','Perkara terkait','Jumlah','Dikerjakan oleh'], {0:{cellWidth:24}, 1:{cellWidth:30}, 3:{cellWidth:30}, 4:{cellWidth:20}, 5:{cellWidth:27}}];
+function qMeters(doc, y, c, ym){
+  const W = doc.internal.pageSize.getWidth();
+  c.retainer.services.forEach(sv => { const u = svcUsed(c.id, sv.name, ym), st = qStatus(u, sv.quota, sv.unit); y = wNeed(doc, y, 16);
+    doc.setFont('helvetica','bold'); doc.setFontSize(9.8); doc.setTextColor(...NAVY); doc.text(pdfText(sv.name), WM, y);
+    doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...st[1]); doc.text(pdfText(st[0]), W - WM, y, {align:'right'});
+    const sw = doc.getTextWidth(pdfText(st[0])); doc.setFont('helvetica','normal'); doc.setTextColor(...GREY); doc.text(pdfText(`${u} dari ${sv.quota} ${sv.unit} terpakai  |  `), W - WM - sw, y, {align:'right'});
+    bBar(doc, WM, y + 2.4, W - 2*WM, 3.4, u, sv.quota); y += 13; });
+  doc.setTextColor(...INK); return y + 1;
+}
+const qCard = (doc, y, c) => { const st = contractState(c); return bCard(doc, y, [['Klien', c.name], ['PIC klien', c.pic || '-'], ['Periode kontrak', `${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}`], ['Status kontrak', st + (st === 'Segera berakhir' ? ` (${daysFrom(c.retainer.end)} hari lagi)` : ''), st === 'Kontrak berakhir' ? BAD : st === 'Segera berakhir' ? GOLD : OKC], ['Jasa hukum dalam retainer', c.retainer.services.map(sv => `${sv.name} (${sv.quota} ${sv.unit}/bulan)`).join(', '), null, true]]); };
+function qClient(doc, y, c, ym, no){
+  y = wHeading(doc, y, no[0], 'Informasi kontrak'); y = qCard(doc, y, c);
+  y = wHeading(doc, y, no[1], 'Pemakaian kuota ' + ymLabel(ym)); y = pdfPara(doc, y, quotaSentence(c, ym), 9.5); y = qMeters(doc, y + 2, c, ym);
+  y = wHeading(doc, y, no[2], 'Rincian pekerjaan ' + ymLabel(ym));
+  const rows = quotaUsageRows(c, ym);
+  y = pdfPara(doc, y, rows.length ? `${rows.length} pekerjaan tercatat selama ${ymLabel(ym)}, diurutkan berdasarkan tanggal.` : `Belum ada pekerjaan yang tercatat untuk ${ymLabel(ym)}.`, 9.5);
+  if (rows.length) y = tbl(doc, y, USAGE_COLS[0], rows, USAGE_COLS[1]);
+  const months = quotaMonths(c, ym);
+  if (months.length > 1 && no[3]) {
+    y = wHeading(doc, y, no[3], 'Rekap pemakaian per bulan');
+    y = pdfPara(doc, y, `Pemakaian ${months.length} bulan terakhir selama masa kontrak, dimulai dari bulan terbaru.`, 9.5);
+    y = tbl(doc, y, ['Bulan', ...c.retainer.services.map(sv => `${sv.name} (kuota ${sv.quota})`)], months.slice().reverse().map(k => [ymLabel(k), ...c.retainer.services.map(sv => { const u = svcUsed(c.id, sv.name, k); return `${u} ${sv.unit}${u > sv.quota ? ' (lebih)' : u === sv.quota ? ' (habis)' : ''}`; })]), {0:{cellWidth:34}});
+  }
+  return y;
+}
+function qClose(doc, y){
+  y = wNeed(doc, y + 2, 24);
+  doc.setFillColor(...GOLDT); const W = doc.internal.pageSize.getWidth(); doc.setFont('helvetica','normal'); doc.setFontSize(8.8);
+  const t = doc.splitTextToSize(pdfText('Laporan ini disusun dari catatan pekerjaan tim Budihardjo Hardisurjo & Partners. Pemakaian yang melebihi kuota dapat dibahas bersama sesuai ketentuan perjanjian retainer. Apabila ada pertanyaan atas laporan ini, silakan menghubungi PIC kami.'), W - 2*WM - 10);
+  const h = t.length * 4.3 + 6; doc.roundedRect(WM, y, W - 2*WM, h, 1.6, 1.6, 'F'); doc.setFillColor(...GOLD); doc.rect(WM, y + 2.5, 1.1, h - 5, 'F');
+  doc.setTextColor(70,70,70); doc.text(t, WM + 5, y + 5, {lineHeightFactor:1.35}); doc.setTextColor(...INK); return y + h + 4;
+}
 function buildQuotaPDF(list, ym){
-  const doc = pdfNew(); const single = list.length === 1; const c0 = list[0];
-  let y = pdfHeader(doc, 'Laporan Penggunaan Kuota Retainer', single ? c0.name : `Semua klien retainer (${list.length} klien)`, [['Periode', ymLabel(ym)]]);
+  const doc = pdfNew('portrait'); doc.__wm = WM; doc.__top = 24; const single = list.length === 1, c0 = list[0];
+  const meta = `Periode ${ymLabel(ym)}  |  Disusun oleh ${me.name} pada ${fLong(TODAY)}`;
+  let y = bHead(doc, 'LAPORAN KUOTA RETAINER', 'Laporan Penggunaan Kuota Retainer', single ? c0.name : `Semua klien retainer (${list.length} klien)`, meta, 'Rahasia');
+  const cnt = (c, f) => c.retainer.services.filter(sv => f(svcUsed(c.id, sv.name, ym), sv.quota)).length;
+  const jobs = c => S.usage.filter(u => u.clientId === c.id && u.date.slice(0,7) === ym).length;
   if (single) {
-    const c = c0;
-    y = pdfStats(doc, y, c.retainer.services.slice(0, 4).map(sv => { const u = svcUsed(c.id, sv.name, ym), left = sv.quota - u; return [sv.name, `${u} / ${sv.quota} ${sv.unit}`, left > 0 ? `Sisa ${left} ${sv.unit}` : left === 0 ? 'Kuota habis' : `Melebihi ${-left} ${sv.unit}`]; }));
-    y = pdfPara(doc, y, quotaSentence(c, ym));
-    y = pdfSection(doc, y + 2, '1. Informasi kontrak');
-    y = kvTable(doc, y + 1, [['Klien', c.name], ['PIC klien', c.pic || '-'], ['Periode kontrak', `${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}`], ['Status kontrak', contractState(c)], ['Jasa hukum dalam retainer', c.retainer.services.map(sv => `${sv.name} (${sv.quota} ${sv.unit}/bulan)`).join(', ')]]);
-    y = pdfSection(doc, y, '2. Pemakaian kuota, ' + ymLabel(ym));
-    y = ntable(doc, y + 1, ['Jasa hukum','Kuota per bulan','Terpakai','Sisa / kelebihan'], quotaSvcRows(c, ym), {1:{cellWidth:32}, 2:{cellWidth:28}, 3:{cellWidth:34}});
-    y = pdfSection(doc, y, '3. Rincian pekerjaan, ' + ymLabel(ym));
-    y = ntable(doc, y + 1, USAGE_COLS[0], quotaUsageRows(c, ym), USAGE_COLS[1]);
-    const months = quotaMonths(c, ym);
-    if (months.length > 1) {
-      y = pdfSection(doc, y, '4. Rekap pemakaian per bulan');
-      y = ntable(doc, y + 1, ['Bulan', ...c.retainer.services.map(sv => `${sv.name} (kuota ${sv.quota})`)], months.slice().reverse().map(k => [ymLabel(k), ...c.retainer.services.map(sv => { const u = svcUsed(c.id, sv.name, k); return `${u} ${sv.unit}${u > sv.quota ? ' (lebih)' : u === sv.quota ? ' (habis)' : ''}`; })]), {0:{cellWidth:34}});
-    }
-    pdfFooter(doc, `Laporan penggunaan kuota retainer ${c.name}, ${ymLabel(ym)}.`);
+    const c = c0, n = c.retainer.services.length, inQ = cnt(c, (u, q) => u < q), over = cnt(c, (u, q) => u > q), end = daysFrom(c.retainer.end);
+    y = bTiles(doc, y, [['Pekerjaan bulan ini', String(jobs(c)), ymLabel(ym), 'gold'], ['Jasa hukum', String(n), 'Dalam perjanjian retainer'], ['Masih ada sisa kuota', `${inQ} dari ${n}`, over ? `${over} melebihi kuota` : 'Tidak ada yang melebihi kuota', over ? 'bad' : ''], ['Kontrak berakhir', fDate(c.retainer.end), end >= 0 ? `${end} hari lagi` : 'Sudah berakhir', end < 0 ? 'bad' : '']], 4);
+    y = qClient(doc, y, c, ym, [1, 2, 3, 4]); qClose(doc, y);
+    bFinish(doc, `Kuota Retainer - ${c.name} - ${ymLabel(ym)}`, 'Rahasia');
     return doc;
   }
-  let full = 0, over = 0; list.forEach(c => c.retainer.services.forEach(sv => { const u = svcUsed(c.id, sv.name, ym); if (u === sv.quota) full++; if (u > sv.quota) over++; }));
-  const tot = list.reduce((a, c) => a + S.usage.filter(u => u.clientId === c.id && u.date.slice(0,7) === ym).length, 0);
-  y = pdfStats(doc, y, [['Klien retainer', String(list.length), 'Tercakup dalam laporan'], ['Pekerjaan tercatat', String(tot), ymLabel(ym)], ['Kuota habis', String(full), 'Jasa hukum'], ['Melebihi kuota', String(over), over ? 'Perlu dibahas dengan klien' : 'Semua dalam kuota']]);
-  y = pdfPara(doc, y, `Laporan ini merangkum pemakaian kuota jasa hukum setiap klien retainer pada ${ymLabel(ym)}. Bagian 1 berisi ringkasan semua klien, lalu setiap klien dijelaskan rinci pada bagian berikutnya.`);
-  y = pdfSection(doc, y + 2, '1. Ringkasan semua klien');
-  y = ntable(doc, y + 1, ['Klien','Jasa hukum','Kuota','Terpakai','Sisa / kelebihan'], list.flatMap(c => quotaSvcRows(c, ym).map(r => [c.name, ...r])), {0:{cellWidth:46}, 2:{cellWidth:24}, 3:{cellWidth:24}, 4:{cellWidth:30}});
-  list.forEach((c, i) => {
-    doc.addPage(); let yy = pdfSection(doc, 22, `${i + 2}. ${c.name}`);
-    yy = pdfPara(doc, yy + 2, quotaSentence(c, ym));
-    yy = pdfSub(doc, yy + 1, 'Pemakaian kuota');
-    yy = ntable(doc, yy + 1, ['Jasa hukum','Kuota per bulan','Terpakai','Sisa / kelebihan'], quotaSvcRows(c, ym), {1:{cellWidth:32}, 2:{cellWidth:28}, 3:{cellWidth:34}});
-    yy = pdfSub(doc, yy, 'Rincian pekerjaan');
-    ntable(doc, yy + 1, USAGE_COLS[0], quotaUsageRows(c, ym), USAGE_COLS[1]);
-  });
-  pdfFooter(doc, `Laporan penggunaan kuota retainer, ${ymLabel(ym)}.`);
+  let full = 0, over = 0; list.forEach(c => { full += cnt(c, (u, q) => u === q); over += cnt(c, (u, q) => u > q); });
+  y = bTiles(doc, y, [['Klien retainer', String(list.length), 'Tercakup dalam laporan', 'gold'], ['Pekerjaan tercatat', String(sum(list, jobs)), ymLabel(ym)], ['Kuota habis', String(full), 'Jasa hukum'], ['Melebihi kuota', String(over), over ? 'Perlu dibahas dengan klien' : 'Semua dalam kuota', over ? 'bad' : '']], 4);
+  y = pdfPara(doc, y, `Laporan ini merangkum pemakaian kuota jasa hukum setiap klien retainer pada ${ymLabel(ym)}. Bagian pertama berisi ringkasan semua klien, lalu setiap klien dijelaskan pada halaman tersendiri.`);
+  y = wHeading(doc, y, 1, 'Ringkasan semua klien');
+  const rows = list.flatMap(c => c.retainer.services.map(sv => ({c, sv, u:svcUsed(c.id, sv.name, ym)})));
+  y = tbl(doc, y, ['Klien','Jasa hukum','Pemakaian','Terpakai / kuota','Keterangan'], rows.map(r => [r.c.name, r.sv.name, '', `${r.u} / ${r.sv.quota} ${r.sv.unit}`, qStatus(r.u, r.sv.quota, r.sv.unit)[0]]),
+    {0:{cellWidth:50}, 2:{cellWidth:38}, 3:{cellWidth:28}, 4:{cellWidth:28}}, barDraw(2, i => [rows[i].u, rows[i].sv.quota]));
+  let last = 40; list.forEach((c, i) => { doc.addPage(); let yy = doc.__top;
+    doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...GOLD); doc.text(`KLIEN ${i + 1} DARI ${list.length}`, WM, yy);
+    doc.setFontSize(16); doc.setTextColor(...NAVY); doc.text(pdfText(c.name), WM, yy + 8); yy += 15;
+    last = qClient(doc, yy, c, ym, [`${i + 2}.1`, `${i + 2}.2`, `${i + 2}.3`, null]); });
+  qClose(doc, last);
+  bFinish(doc, `Kuota Retainer - Semua klien - ${ymLabel(ym)}`, 'Rahasia');
   return doc;
 }
 async function downloadQuota(cid, ym){
@@ -3216,6 +3238,7 @@ const REPORTS = [
   {id:'ringkasan', name:'Ringkasan mingguan', info:x => 'Gambaran singkat minggu ini dalam beberapa kalimat: perkara, pemasukan, tagihan, dan tim.', count:x => weeklySummary(x).length + ' poin'},
   {id:'perhatian', name:'Hal yang perlu ditindaklanjuti', info:x => { const n = weekExtra(x).notes.length; return n ? `${n} hal: langkah perkara terlambat, perkara lama tidak diperbarui, tagihan lewat jatuh tempo, tugas terlambat, dan kontrak retainer yang segera berakhir.` : 'Tidak ada hal mendesak minggu ini.'; }, count:x => weekExtra(x).notes.length + ' hal'},
   {id:'progress', name:'Progress perkara', info:x => `${x.updated.length} dari ${x.active.length} perkara berjalan mendapat perkembangan baru${x.held.length ? `, ${x.held.length} perkara on hold` : ''}. Berisi status terkini dan langkah selanjutnya tiap perkara.`, count:x => x.active.length + ' perkara'},
+  {id:'baru', name:'Klien, perkara, dan proposal baru', info:x => { const nb = weekNew(x); return `${nb.clients.length} klien baru, ${nb.matters.length} perkara baru, dan ${nb.props.length} proposal jasa hukum minggu ini.`; }, count:x => { const nb = weekNew(x); return (nb.clients.length + nb.matters.length + nb.props.length) + ' data'; }},
   {id:'agenda', name:'Agenda dan tenggat minggu depan', info:x => { const e = weekExtra(x); return `${e.events.length} agenda (sidang, rapat, klien), ${e.steps.length} target langkah perkara, dan ${e.tasksDue.length} tenggat tugas untuk ${fDate(e.a)} s.d. ${fDate(e.b)}.`; }, count:x => { const e = weekExtra(x); return (e.events.length + e.steps.length + e.tasksDue.length) + ' jadwal'; }},
   {id:'pendapatan', name:'Pendapatan', info:x => `Pemasukan minggu ini ${rpW(sum(x.paid, i => i.amount))}, bulan ini ${rpW(x.revMonth)}, tahun ini ${rpW(x.revYear)}.`, count:x => x.paid.length + ' pembayaran'},
   {id:'ditagih', name:'Invoice yang diterbitkan', info:x => x.issued.length ? `${x.issued.length} invoice baru senilai ${rpW(sum(x.issued, i => i.amount))}, lengkap dengan statusnya.` : 'Tidak ada invoice baru minggu ini.', count:x => x.issued.length + ' invoice'},
@@ -3243,6 +3266,73 @@ VIEWS.weekly = () => {
 
 /* weekly PDF sections — format surat: margin sempit (12,7 mm), logo BHP, tabel ringan, bahasa sederhana */
 const WM = 12.7;
+/* ---- Gaya dokumen BHP (laporan mingguan & kuota): navy + emas, logo, margin sempit ---- */
+const NAVY = [27,37,80], GOLD = [183,134,31], TINT = [239,241,247], GOLDT = [251,246,233], ZEBRA = [248,249,252], BAD = [176,40,40], OKC = [30,115,70], TRACK = [226,229,238];
+function bLogo(doc, x, y, w){ try { doc.addImage(LOGO_PDF, 'JPEG', x, y, w, w * 162 / 900); } catch (e) { doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...NAVY); doc.text('BUDIHARDJO HARDISURJO & PARTNERS', x, y + 5); } }
+function bHead(doc, kind, title, sub, meta, conf){
+  const W = doc.internal.pageSize.getWidth();
+  doc.setFillColor(...NAVY); doc.rect(0, 0, W, 2.6, 'F'); doc.setFillColor(...GOLD); doc.rect(0, 2.6, W, 0.7, 'F');
+  bLogo(doc, WM, 8.5, 72);
+  doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...GOLD); doc.text(pdfText(kind), W - WM, 14, {align:'right'});
+  doc.setFont('helvetica','normal'); doc.setFontSize(7.8); doc.setTextColor(...GREY); doc.text(pdfText(conf), W - WM, 18.3, {align:'right'});
+  doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.line(WM, 25.5, W - WM, 25.5);
+  doc.setFont('helvetica','bold'); doc.setFontSize(20); doc.setTextColor(...NAVY);
+  const tl = doc.splitTextToSize(pdfText(title), W - 2*WM); doc.text(tl, WM, 37); let y = 37 + (tl.length - 1) * 8;
+  doc.setFillColor(...GOLD); doc.rect(WM, y + 3, 14, 0.9, 'F');
+  doc.setFont('helvetica','bold'); doc.setFontSize(10.5); doc.setTextColor(...INK); doc.text(pdfText(sub), WM, y + 10);
+  doc.setFont('helvetica','normal'); doc.setFontSize(8.5); doc.setTextColor(...GREY); doc.text(pdfText(meta), WM, y + 15);
+  doc.setTextColor(...INK); return y + 23;
+}
+function bFinish(doc, label, conf){
+  const n = doc.getNumberOfPages(), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
+  for (let i = 1; i <= n; i++) { doc.setPage(i);
+    if (i > 1) { bLogo(doc, WM, 6.5, 38); doc.setFont('helvetica','normal'); doc.setFontSize(7.8); doc.setTextColor(...GREY); doc.text(pdfText(label), W - WM, 11.5, {align:'right'});
+      doc.setDrawColor(...GOLD); doc.setLineWidth(0.4); doc.line(WM, 15.5, WM + 14, 15.5); doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(WM + 14, 15.5, W - WM, 15.5); }
+    doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(WM, H - 11, W - WM, H - 11);
+    doc.setFont('helvetica','bold'); doc.setFontSize(7.6); doc.setTextColor(...NAVY); doc.text('Budihardjo Hardisurjo & Partners', WM, H - 6.5);
+    const bw = doc.getTextWidth('Budihardjo Hardisurjo & Partners'); doc.setFont('helvetica','normal'); doc.setTextColor(...GREY); doc.text(pdfText('  |  ' + conf), WM + bw, H - 6.5);
+    doc.text(`Halaman ${i} dari ${n}`, W - WM, H - 6.5, {align:'right'}); }
+  doc.setTextColor(...INK);
+}
+function bTiles(doc, y, tiles, cols){
+  const W = doc.internal.pageSize.getWidth(), gap = 3, cw = (W - 2*WM - gap * (cols - 1)) / cols, h = 19.5;
+  tiles.forEach((t, k) => { const r = Math.floor(k / cols), c = k % cols, x = WM + c * (cw + gap), yy = y + r * (h + gap);
+    const tone = t[3] === 'bad' ? BAD : t[3] === 'gold' ? GOLD : NAVY;
+    doc.setFillColor(...(t[3] === 'gold' ? GOLDT : TINT)); doc.roundedRect(x, yy, cw, h, 1.6, 1.6, 'F');
+    doc.setFillColor(...tone); doc.rect(x, yy + 3, 1.1, h - 6, 'F');
+    doc.setFont('helvetica','normal'); doc.setFontSize(7.3); doc.setTextColor(...GREY); doc.text(pdfText(t[0].toUpperCase()), x + 4, yy + 5.6);
+    doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(...(t[3] === 'bad' ? BAD : NAVY)); doc.text(pdfText(t[1]), x + 4, yy + 12.2);
+    if (t[2]) { doc.setFont('helvetica','normal'); doc.setFontSize(7.2); doc.setTextColor(...GREY); doc.text(doc.splitTextToSize(pdfText(t[2]), cw - 6)[0], x + 4, yy + 16.6); } });
+  doc.setTextColor(...INK); return y + Math.ceil(tiles.length / cols) * (h + gap) + 3;
+}
+function bBar(doc, x, y, w, h, used, quota, good){
+  const r = quota ? used / quota : 0; doc.setFillColor(...TRACK); doc.roundedRect(x, y, w, h, h/2, h/2, 'F');
+  const fw = Math.max(r > 0 ? h : 0, Math.min(1, r) * w); if (fw) { doc.setFillColor(...(good ? (r >= 1 ? OKC : r >= 0.6 ? NAVY : BAD) : r > 1 ? BAD : r === 1 ? GOLD : NAVY)); doc.roundedRect(x, y, fw, h, h/2, h/2, 'F'); }
+}
+const qStatus = (u, q, unit) => { const left = q - u; return left > 0 ? [`Sisa ${left} ${unit}`, OKC] : left === 0 ? ['Kuota habis', GOLD] : [`Lebih ${-left} ${unit}`, BAD]; };
+function bChart(doc, y, data, fmt){
+  const W = doc.internal.pageSize.getWidth(), h = 40, x0 = WM + 2, w = W - 2*WM - 4; y = wNeed(doc, y, h + 14);
+  doc.setFillColor(...ZEBRA); doc.roundedRect(WM, y, W - 2*WM, h + 12, 1.6, 1.6, 'F');
+  const max = Math.max(1, ...data.map(d => d[1])), bw = w / data.length, base = y + h + 2;
+  doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(x0, base, x0 + w, base);
+  data.forEach((d, k) => { const bh = d[1] / max * (h - 12), bx = x0 + k * bw + bw * 0.25;
+    if (bh > 0) { doc.setFillColor(...(k === data.length - 1 ? GOLD : NAVY)); doc.rect(bx, base - bh, bw * 0.5, bh, 'F'); }
+    doc.setFont('helvetica','bold'); doc.setFontSize(7.4); doc.setTextColor(...NAVY); doc.text(pdfText(fmt(d[1])), bx + bw * 0.25, base - bh - 1.6, {align:'center'});
+    doc.setFont('helvetica','normal'); doc.setFontSize(7); doc.setTextColor(...GREY); doc.text(pdfText(d[0]), bx + bw * 0.25, base + 4.5, {align:'center'}); });
+  doc.setTextColor(...INK); return y + h + 17;
+}
+function bCard(doc, y, rows){
+  const W = doc.internal.pageSize.getWidth(), cw = (W - 2*WM - 8) / 2; doc.setFont('helvetica','bold'); doc.setFontSize(9.3);
+  const lines = rows.map(r => doc.splitTextToSize(pdfText(r[1]), r[3] ? W - 2*WM - 8 : cw - 4));
+  let h = 6, rowsH = []; for (let i = 0; i < rows.length;) { if (rows[i][3]) { rowsH.push([i]); i++; } else { rowsH.push(rows[i+1] && !rows[i+1][3] ? [i, i+1] : [i]); i += rowsH[rowsH.length-1].length; } }
+  const rh = rowsH.map(g => 7 + Math.max(...g.map(i => lines[i].length)) * 4.2); h += rh.reduce((a, b) => a + b, 0);
+  y = wNeed(doc, y, h + 2); doc.setFillColor(...TINT); doc.roundedRect(WM, y, W - 2*WM, h, 1.8, 1.8, 'F'); doc.setFillColor(...GOLD); doc.rect(WM, y + 3, 1.1, h - 6, 'F');
+  let yy = y + 6.5; rowsH.forEach((g, gi) => { g.forEach((i, j) => { const x = WM + 5 + j * (cw + 4);
+      doc.setFont('helvetica','normal'); doc.setFontSize(7.3); doc.setTextColor(...GREY); doc.text(pdfText(rows[i][0].toUpperCase()), x, yy);
+      doc.setFont('helvetica','bold'); doc.setFontSize(9.3); doc.setTextColor(...(rows[i][2] || INK)); doc.text(lines[i], x, yy + 4.6, {lineHeightFactor:1.3}); });
+    yy += rh[gi]; });
+  doc.setTextColor(...INK); return y + h + 6;
+}
 function pdfPara(doc, y, text, size){
   size = size || 10; const W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(); const M = doc.__wm || PM;
   doc.setFont('helvetica','normal'); doc.setFontSize(size); doc.setTextColor(45,45,45);
@@ -3252,29 +3342,38 @@ function pdfPara(doc, y, text, size){
 }
 function wNeed(doc, y, need){ if (y + need > doc.internal.pageSize.getHeight() - 18) { doc.addPage(); return doc.__top; } return y; }
 function wHeading(doc, y, no, label){
-  y = wNeed(doc, y + 3, 26); const W = doc.internal.pageSize.getWidth();
-  doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.setTextColor(...INK);
-  doc.text(pdfText(no ? `${no}.  ${label}` : label), WM, y);
-  doc.setDrawColor(...INK); doc.setLineWidth(0.35); doc.line(WM, y + 2, W - WM, y + 2);
-  return y + 8;
+  y = wNeed(doc, y + 4, 28); const W = doc.internal.pageSize.getWidth(); doc.__sec && doc.__sec.push([label, doc.getCurrentPageInfo().pageNumber]);
+  let x = WM;
+  if (no) { doc.setFillColor(...NAVY); doc.roundedRect(WM, y - 5, 9, 7, 1.2, 1.2, 'F'); doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...GOLD); doc.text(String(no).padStart(2, '0'), WM + 4.5, y - 0.2, {align:'center'}); x = WM + 12; }
+  doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(...NAVY); doc.text(pdfText(label), x, y);
+  doc.setDrawColor(...GOLD); doc.setLineWidth(0.5); doc.line(WM, y + 3.4, WM + 22, y + 3.4); doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(WM + 22, y + 3.4, W - WM, y + 3.4);
+  doc.setTextColor(...INK); return y + 10;
 }
-function wSub(doc, y, label){ y = wNeed(doc, y + 1, 20); doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...INK); doc.text(pdfText(label), WM, y); return y + 4.5; }
+function wSub(doc, y, label){ y = wNeed(doc, y + 1, 22); doc.setFillColor(...GOLD); doc.rect(WM, y - 2.8, 1.6, 3.2, 'F'); doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(...NAVY); doc.text(pdfText(label), WM + 3.6, y); doc.setTextColor(...INK); return y + 4.5; }
 function wBullets(doc, y, items){
   const W = doc.internal.pageSize.getWidth();
   items.forEach(t => { doc.setFont('helvetica','normal'); doc.setFontSize(10); const lines = doc.splitTextToSize(pdfText(t), W - 2*WM - 6);
-    y = wNeed(doc, y, lines.length * 4.7 + 1); doc.setTextColor(...INK); doc.text('•', WM + 1, y); doc.setTextColor(45,45,45);
+    y = wNeed(doc, y, lines.length * 4.7 + 1); doc.setFillColor(...GOLD); doc.circle(WM + 1.6, y - 1.2, 0.9, 'F'); doc.setTextColor(45,45,45);
     doc.text(lines, WM + 6, y, {lineHeightFactor:1.35}); y += lines.length * 4.7 + 1.8; });
   doc.setTextColor(...INK); return y + 1.5;
 }
-const WTBL = () => ({theme:'plain', rowPageBreak:'avoid', styles:{font:'helvetica', fontSize:8.8, textColor:[35,35,35], cellPadding:{top:1.9, right:2, bottom:1.9, left:2}, valign:'top', overflow:'linebreak'},
-  headStyles:{fontStyle:'bold', fontSize:8.2, textColor:[60,60,60]}, margin:{left:WM, right:WM, top:22, bottom:18},
-  didDrawCell:d => { const doc = d.doc; if (d.section === 'head') { doc.setDrawColor(...INK); doc.setLineWidth(0.3); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); }
-    else if (d.section === 'body') { doc.setDrawColor(...LINE); doc.setLineWidth(0.15); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); } }});
-const tbl = (doc, y, head, body, colStyles) => { doc.autoTable({...WTBL(), startY:y, ...numbered(head, body, colStyles)}); return doc.lastAutoTable.finalY + 6; };
-const wKv = (doc, y, rows) => { doc.autoTable({...WTBL(), startY:y, body:rows.map(r => [pdfText(r[0]), pdfText(r[1])]), columnStyles:{0:{cellWidth:52, textColor:[90,90,90]}, 1:{fontStyle:'bold'}}}); return doc.lastAutoTable.finalY + 6; };
+const WTBL = draw => ({theme:'plain', rowPageBreak:'avoid', styles:{font:'helvetica', fontSize:8.7, textColor:[35,35,35], cellPadding:{top:2, right:2.2, bottom:2, left:2.2}, valign:'top', overflow:'linebreak'},
+  headStyles:{fontStyle:'bold', fontSize:8, textColor:NAVY, fillColor:TINT}, alternateRowStyles:{fillColor:ZEBRA}, margin:{left:WM, right:WM, top:22, bottom:16},
+  didDrawCell:d => { const doc = d.doc; if (d.section === 'head') { doc.setDrawColor(...NAVY); doc.setLineWidth(0.35); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); }
+    else if (d.section === 'body') { doc.setDrawColor(...LINE); doc.setLineWidth(0.12); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); if (draw) draw(d); } }});
+const tbl = (doc, y, head, body, colStyles, draw) => { doc.autoTable({...WTBL(draw), startY:y, ...numbered(head, body, colStyles)}); return doc.lastAutoTable.finalY + 6; };
+/* kolom bar: isi sel '' dan kirim fungsi rasio per baris (indeks baris body) */
+const barDraw = (col, ratio, good) => d => { if (d.column.index !== col + 1) return; const r = ratio(d.row.index); if (!r) return; bBar(d.doc, d.cell.x + 2.2, d.cell.y + d.cell.height / 2 - 1.4, d.cell.width - 4.4, 2.8, r[0], r[1], good); };
+const wKv = (doc, y, rows) => { doc.autoTable({...WTBL(), alternateRowStyles:{}, startY:y, body:rows.map(r => [pdfText(r[0]), pdfText(r[1])]), columnStyles:{0:{cellWidth:56, textColor:[90,90,90]}, 1:{fontStyle:'bold', textColor:NAVY}}}); return doc.lastAutoTable.finalY + 6; };
+const INVC = {0:{cellWidth:35, fontSize:7.4}, 1:{cellWidth:26}, 3:{cellWidth:17}, 4:{cellWidth:17}, 5:{halign:'right', cellWidth:27, fontSize:8.2}, 6:{cellWidth:22}};
 const invRow = i => [i.no, client(i.clientId).name, (i.matterId ? matter(i.matterId)?.title + ' - ' : '') + (i.basis || ''), fDate(i.issued), fDate(i.due), rp(i.amount)];
 const nextEvent = m => S.events.filter(e => e.matterId === m.id && e.date >= TODAY).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0] || null;
 const agendaText = e => e ? `${e.type}: ${e.title}\n${fLong(e.date)}${e.time ? ', ' + e.time + ' WIB' : ''}` : 'Belum dijadwalkan';
+function weekNew(x){
+  if (x.__nb) return x.__nb;
+  const props = (typeof PROP !== 'undefined' && PROP.props ? PROP.props : []).filter(p => inRange(p.date, x.ws, x.we)).sort((a, b) => a.date.localeCompare(b.date));
+  return x.__nb = {clients:S.clients.filter(c => c.since && inRange(c.since, x.ws, x.we)), matters:S.matters.filter(m => m.opened && inRange(m.opened, x.ws, x.we)), props};
+}
 function weekExtra(x){
   if (x.__ex) return x.__ex;
   const a = addDays(x.we, 1), b = addDays(x.we, 7);
@@ -3313,6 +3412,14 @@ const WSEC = {
     if (x.held.length) { y = wSub(doc, y, 'Perkara yang sedang on hold'); y = tbl(doc, y, ['Perkara','Alasan','Sejak','Perkiraan dilanjutkan'], x.held.map(m => [`${m.title}\n${client(m.clientId).name}`, m.hold ? m.hold.reason : '-', m.hold ? fDate(m.hold.since) : '-', m.hold && m.hold.until ? fDate(m.hold.until) : 'Belum ditentukan']), {0:{cellWidth:62}, 2:{cellWidth:24}, 3:{cellWidth:32}}); }
     return y;
   },
+  baru(doc, x, y){
+    const nb = weekNew(x);
+    y = pdfPara(doc, y, `Selama ${x.label} tercatat ${nb.clients.length} klien baru, ${nb.matters.length} perkara baru, dan ${nb.props.length} proposal jasa hukum. ${nb.props.filter(p => p.status === 'Diterima').length ? nb.props.filter(p => p.status === 'Diterima').length + ' proposal sudah diterima calon klien.' : ''}`);
+    if (nb.clients.length) { y = wSub(doc, y, 'Klien baru'); y = tbl(doc, y, ['Klien','Jenis','Kategori','PIC klien','Terdaftar'], nb.clients.map(c => [c.name, c.type || '-', c.engagement, c.pic || '-', fDate(c.since)]), {2:{cellWidth:26}, 4:{cellWidth:22}}); }
+    if (nb.matters.length) { y = wSub(doc, y, 'Perkara baru'); y = tbl(doc, y, ['Perkara','Klien','Bidang','PIC','Dibuka'], nb.matters.map(m => [m.title, client(m.clientId).name, m.area || '-', `${user(m.picMain)?.short || '-'}${(m.picSupport || []).length ? ' / ' + names(m.picSupport) : ''}`, fDate(m.opened)]), {2:{cellWidth:26}, 4:{cellWidth:22}}); }
+    if (nb.props.length) { y = wSub(doc, y, 'Proposal jasa hukum'); y = tbl(doc, y, ['Calon klien','Jasa hukum','Tanggal','Status'], nb.props.map(p => [p.client, (p.services || []).join(', ') || '-', fDate(p.date), p.status]), {2:{cellWidth:22}, 3:{cellWidth:22}}); }
+    return y;
+  },
   agenda(doc, x, y){
     const ex = weekExtra(x);
     y = pdfPara(doc, y, `Jadwal dan tenggat untuk ${fDate(ex.a)} sampai ${fDate(ex.b)}: ${ex.events.length} agenda, ${ex.steps.length} target langkah perkara, dan ${ex.tasksDue.length} tenggat tugas.`);
@@ -3324,7 +3431,11 @@ const WSEC = {
   },
   pendapatan(doc, x, y){
     y = pdfPara(doc, y, `Selama ${x.label} firma menerima ${rpW(sum(x.paid, i => i.amount))}. Sejak awal bulan pemasukan mencapai ${rpW(x.revMonth)}, dan sejak awal tahun ${rpW(x.revYear)}.`);
-    y = wKv(doc, y, [['Pemasukan minggu ini', rp(sum(x.paid, i => i.amount))], ['Pemasukan bulan berjalan', rp(x.revMonth)], ['Pemasukan tahun berjalan', rp(x.revYear)]]);
+    y = bTiles(doc, y, [['Minggu ini', rpS(sum(x.paid, i => i.amount)), x.paid.length + ' pembayaran', 'gold'], ['Bulan berjalan', rpS(x.revMonth), ymLabel(x.we.slice(0,7))], ['Tahun berjalan', rpS(x.revYear), 'Sejak 1 Januari ' + x.we.slice(0,4)]], 3);
+    y = wSub(doc, y, 'Tren pemasukan 6 minggu terakhir');
+    const trend = [5,4,3,2,1,0].map(k => { const a = addDays(x.ws, -7*k), b = addDays(a, 6); return [fDate(a).replace(/ \d{4}$/, ''), sum(S.invoices.filter(i => i.status === 'Lunas' && i.paidOn && inRange(i.paidOn, a, b)), i => i.amount)]; });
+    y = bChart(doc, y + 1, trend, v => v ? rpS(v).replace('Rp ', '') : '0');
+    const tw = sum(trend.slice(0,5), t => t[1]) / 5; y = pdfPara(doc, y - 2, `Rata-rata pemasukan lima minggu sebelumnya ${rpW(Math.round(tw))} per minggu. Pemasukan minggu ini ${trend[5][1] >= tw ? 'berada di atas' : 'berada di bawah'} rata-rata tersebut (batang emas).`, 9);
     const byC = {}; x.paid.forEach(i => byC[i.clientId] = (byC[i.clientId] || 0) + i.amount);
     if (!x.paid.length) return y;
     y = wSub(doc, y, 'Rincian pemasukan minggu ini per klien');
@@ -3332,16 +3443,16 @@ const WSEC = {
   },
   ditagih(doc, x, y){
     y = pdfPara(doc, y, x.issued.length ? `Selama ${x.label} diterbitkan ${x.issued.length} invoice senilai ${rpW(sum(x.issued, i => i.amount))}. Invoice berstatus Menunggu Persetujuan atau Draft belum dikirim ke klien.` : 'Tidak ada invoice yang diterbitkan minggu ini.');
-    return x.issued.length ? tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue','Jatuh tempo','Jumlah','Status'], x.issued.map(i => [...invRow(i), effInv(i)]), {0:{cellWidth:29}, 3:{cellWidth:21}, 4:{cellWidth:21}, 5:{halign:'right', cellWidth:27}}) : y;
+    return x.issued.length ? tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue','Jatuh tempo','Jumlah','Status'], x.issued.map(i => [...invRow(i), effInv(i)]), INVC) : y;
   },
   dibayar(doc, x, y){
     y = pdfPara(doc, y, x.paid.length ? `${x.paid.length} invoice dibayar klien selama ${x.label}, total ${rpW(sum(x.paid, i => i.amount))}.` : 'Belum ada invoice yang dibayar minggu ini.');
-    return x.paid.length ? tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue','Jatuh tempo','Jumlah','Dibayar'], x.paid.map(i => [...invRow(i), fDate(i.paidOn)]), {0:{cellWidth:29}, 3:{cellWidth:21}, 4:{cellWidth:21}, 5:{halign:'right', cellWidth:27}}) : y;
+    return x.paid.length ? tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue','Jatuh tempo','Jumlah','Dibayar'], x.paid.map(i => [...invRow(i), fDate(i.paidOn)]), INVC) : y;
   },
   belum(doc, x, y){
     y = pdfPara(doc, y, x.unpaid.length ? `Ada ${x.unpaid.length} invoice yang sudah dikirim tetapi belum dibayar, total ${rpW(sum(x.unpaid, i => i.amount))}.${x.overdue.length ? ` ${x.overdue.length} di antaranya sudah lewat jatuh tempo dan perlu ditagih ulang.` : ' Semuanya belum jatuh tempo.'}` : 'Semua invoice yang sudah dikirim telah dibayar.');
-    if (x.unpaid.length) y = tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue','Jatuh tempo','Jumlah','Keterangan'], x.unpaid.map(i => { const n = daysFrom(i.due); return [...invRow(i), n < 0 ? `Terlambat ${-n} hari` : n === 0 ? 'Jatuh tempo hari ini' : `${n} hari lagi`]; }), {0:{cellWidth:29}, 3:{cellWidth:21}, 4:{cellWidth:21}, 5:{halign:'right', cellWidth:27}});
-    if (x.waiting.length) { y = wSub(doc, y, 'Belum dikirim ke klien (menunggu persetujuan atau draf)'); y = tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue','Jatuh tempo','Jumlah','Status'], x.waiting.map(i => [...invRow(i), i.status]), {0:{cellWidth:29}, 3:{cellWidth:21}, 4:{cellWidth:21}, 5:{halign:'right', cellWidth:27}}); }
+    if (x.unpaid.length) y = tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue','Jatuh tempo','Jumlah','Keterangan'], x.unpaid.map(i => { const n = daysFrom(i.due); return [...invRow(i), n < 0 ? `Terlambat ${-n} hari` : n === 0 ? 'Jatuh tempo hari ini' : `${n} hari lagi`]; }), INVC);
+    if (x.waiting.length) { y = wSub(doc, y, 'Belum dikirim ke klien (menunggu persetujuan atau draf)'); y = tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue','Jatuh tempo','Jumlah','Status'], x.waiting.map(i => [...invRow(i), i.status]), INVC); }
     return y;
   },
   fee(doc, x, y){
@@ -3352,61 +3463,56 @@ const WSEC = {
   },
   retainer(doc, x, y){
     y = pdfPara(doc, y, `Pemakaian kuota jasa hukum ${x.rets.length} klien retainer untuk ${ymLabel(x.ym)}.`);
-    return tbl(doc, y, ['Klien','Jasa hukum','Kuota','Terpakai','Sisa / kelebihan','Kontrak berakhir'],
-      x.quota.map(q => { const left = q.sv.quota - q.u; return [q.c.name, q.sv.name, `${q.sv.quota} ${q.sv.unit}`, `${q.u} ${q.sv.unit}`, left > 0 ? `Sisa ${left}` : left === 0 ? 'Kuota habis' : `Lebih ${-left}`, fDate(q.c.retainer.end)]; }));
+    return tbl(doc, y, ['Klien','Jasa hukum','Pemakaian','Terpakai / kuota','Keterangan','Kontrak berakhir'],
+      x.quota.map(q => [q.c.name, q.sv.name, '', `${q.u} / ${q.sv.quota} ${q.sv.unit}`, qStatus(q.u, q.sv.quota, q.sv.unit)[0], fDate(q.c.retainer.end)]),
+      {0:{cellWidth:44}, 2:{cellWidth:30}, 3:{cellWidth:26}, 4:{cellWidth:24}, 5:{cellWidth:24}}, barDraw(2, i => [x.quota[i].u, x.quota[i].sv.quota]));
   },
   harian(doc, x, y){
     y = pdfPara(doc, y, `Laporan harian (rencana kerja H-1) yang dikirim tim untuk ${x.days.length} hari kerja dalam periode ini.`);
-    return tbl(doc, y, ['Nama','Kategori','Laporan terkirim','Kegiatan','Selesai','Ditunda'],
-      x.people.map(p => [p.u.short, catOf(p.u), `${p.sent} dari ${x.days.length}`, String(p.items), String(p.done), String(p.delayed)]));
+    return tbl(doc, y, ['Nama','Kategori','Kepatuhan laporan','Terkirim','Kegiatan','Selesai','Ditunda'],
+      x.people.map(p => [p.u.short, catOf(p.u), '', `${p.sent} dari ${x.days.length}`, String(p.items), String(p.done), String(p.delayed)]),
+      {2:{cellWidth:34}, 3:{cellWidth:22}, 4:{cellWidth:18, halign:'center'}, 5:{cellWidth:16, halign:'center'}, 6:{cellWidth:16, halign:'center'}}, barDraw(2, i => x.days.length ? [x.people[i].sent, x.days.length] : null, true));
   },
 };
-function wLetterhead(doc, title, x){
-  const W = doc.internal.pageSize.getWidth();
-  try { doc.addImage(LOGO_PDF, 'JPEG', WM, 9, 74, 74 * 162 / 900); } catch (e) { doc.setFont('helvetica','bold'); doc.setFontSize(12); doc.text('BUDIHARDJO HARDISURJO & PARTNERS', WM, 16); }
-  doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text('LAPORAN MINGGUAN', W - WM, 14, {align:'right'});
-  doc.setFont('helvetica','normal'); doc.text('Rahasia - untuk internal firma', W - WM, 18.5, {align:'right'});
-  doc.setDrawColor(...INK); doc.setLineWidth(0.5); doc.line(WM, 26, W - WM, 26);
-  doc.setTextColor(...INK); doc.setFont('helvetica','bold'); doc.setFontSize(18); doc.text(pdfText(title), WM, 37);
-  doc.setFont('helvetica','normal'); doc.setFontSize(10.5); doc.text(pdfText('Periode ' + x.label), WM, 43.5);
-  doc.setFontSize(9); doc.setTextColor(...GREY); doc.text(pdfText(`Disusun oleh ${me.name} (${ROLE[me.role]}) pada ${fLong(TODAY)}`), WM, 48.5);
-  doc.setTextColor(...INK); return 57;
-}
-function wFigures(doc, y, x){
-  const figs = [['Pemasukan minggu ini', rpS(sum(x.paid, i => i.amount))], ['Invoice diterbitkan', rpS(sum(x.issued, i => i.amount))], ['Belum dibayar klien', rpS(sum(x.unpaid, i => i.amount))], ['Perkara diperbarui', `${x.updated.length} dari ${x.active.length}`]];
-  const W = doc.internal.pageSize.getWidth(), cw = (W - 2*WM) / figs.length;
-  doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.line(WM, y, W - WM, y); doc.line(WM, y + 16, W - WM, y + 16);
-  figs.forEach((f, k) => { const cx = WM + k * cw; if (k) doc.line(cx, y + 3, cx, y + 13);
-    doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(pdfText(f[0]), cx + (k ? 4 : 0), y + 6);
-    doc.setFont('helvetica','bold'); doc.setFontSize(12.5); doc.setTextColor(...INK); doc.text(pdfText(f[1]), cx + (k ? 4 : 0), y + 12.5); });
-  return y + 24;
-}
-function wFinish(doc, x){
-  const n = doc.getNumberOfPages(), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
-  for (let i = 1; i <= n; i++) { doc.setPage(i);
-    if (i > 1) { try { doc.addImage(LOGO_PDF, 'JPEG', WM, 7, 40, 40 * 162 / 900); } catch (e) {} doc.setFont('helvetica','normal'); doc.setFontSize(8); doc.setTextColor(...GREY); doc.text(pdfText('Laporan Mingguan - ' + x.label), W - WM, 12, {align:'right'}); doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.line(WM, 16, W - WM, 16); }
-    doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.line(WM, H - 11, W - WM, H - 11);
-    doc.setFont('helvetica','normal'); doc.setFontSize(7.8); doc.setTextColor(...GREY); doc.text('Budihardjo Hardisurjo & Partners  |  Rahasia', WM, H - 6.5);
-    doc.text(`Halaman ${i} dari ${n}`, W - WM, H - 6.5, {align:'right'}); }
-  doc.setTextColor(...INK);
-}
 function buildWeeklyPDF(ids){
-  const x = weekCtx(ui.wk); const doc = pdfNew('portrait'); doc.__wm = WM; doc.__top = 24;
-  const one = ids.length === 1 ? REPORTS.find(r => r.id === ids[0]) : null;
-  let y = wLetterhead(doc, one ? 'Laporan Mingguan: ' + one.name : 'Laporan Mingguan', x);
+  const x = weekCtx(ui.wk); const doc = pdfNew('portrait'); doc.__wm = WM; doc.__top = 24; doc.__sec = [];
+  const one = ids.length === 1 ? REPORTS.find(r => r.id === ids[0]) : null; const ex = weekExtra(x);
+  let y = bHead(doc, 'LAPORAN MINGGUAN', one ? one.name : 'Laporan Mingguan Firma', 'Periode ' + x.label, `Disusun oleh ${me.name} (${ROLE[me.role]}) pada ${fLong(TODAY)}`, 'Rahasia - untuk internal firma');
+  let toc = null;
   if (!one) {
     y = pdfPara(doc, y, 'Dengan hormat,', 10);
-    y = pdfPara(doc, y - 1, `Bersama ini kami sampaikan laporan mingguan Budihardjo Hardisurjo & Partners untuk periode ${x.label}. Laporan dibuka dengan ringkasan dan hal yang perlu ditindaklanjuti, lalu perkembangan perkara, agenda minggu depan, keuangan firma, dan kegiatan tim.`, 10);
-    y = wFigures(doc, y + 1, x);
+    y = pdfPara(doc, y - 1, `Bersama ini kami sampaikan laporan mingguan Budihardjo Hardisurjo & Partners untuk periode ${x.label}. Halaman ini memuat angka-angka penting minggu ini. Rincian setiap bagian dapat dibaca pada halaman berikutnya sesuai daftar isi di bawah.`, 10);
+    const sisa = sum(x.fees, f => f.st.total - f.st.billed);
+    y = bTiles(doc, y + 1, [
+      ['Pemasukan minggu ini', rpS(sum(x.paid, i => i.amount)), `Bulan ini ${rpS(x.revMonth)}`, 'gold'],
+      ['Invoice diterbitkan', rpS(sum(x.issued, i => i.amount)), `${x.issued.length} invoice baru`],
+      ['Belum dibayar klien', rpS(sum(x.unpaid, i => i.amount)), x.overdue.length ? `${x.overdue.length} lewat jatuh tempo` : `${x.unpaid.length} invoice, belum jatuh tempo`, x.overdue.length ? 'bad' : ''],
+      ['Sisa fee belum ditagih', rpS(sisa), `${x.soonTerms.length} termin dalam 2 minggu`],
+      ['Perkara berjalan', String(x.active.length), `${x.updated.length} diperbarui minggu ini`],
+      ['Perlu tindak lanjut', String(ex.notes.length), ex.notes.length ? 'Lihat bagian Hal yang perlu ditindaklanjuti' : 'Tidak ada hal mendesak', ex.notes.length ? 'bad' : ''],
+      ['Agenda minggu depan', String(ex.events.length + ex.steps.length + ex.tasksDue.length), `${ex.events.length} agenda, ${ex.tasksDue.length} tenggat tugas`],
+      ['Laporan harian tim', `${sum(x.people, p => p.sent)}/${x.people.length * x.days.length}`, 'Laporan terkirim'],
+    ], 4);
+    /* daftar isi: nomor halaman diisi setelah semua bagian selesai */
+    const W = doc.internal.pageSize.getWidth(), rows = Math.ceil(ids.length / 2), th = 10 + rows * 6.2;
+    doc.setDrawColor(...LINE); doc.setLineWidth(0.25); doc.roundedRect(WM, y, W - 2*WM, th, 1.8, 1.8, 'S');
+    doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.setTextColor(...NAVY); doc.text('Isi laporan', WM + 5, y + 6.5);
+    toc = {page:doc.getCurrentPageInfo().pageNumber, y:y + 12.5, rows, cw:(W - 2*WM - 10) / 2}; y += th + 7;
   }
   ids.forEach((id, k) => { const r = REPORTS.find(z => z.id === id); y = wHeading(doc, y, one ? 0 : k + 1, r.name); y = WSEC[id](doc, x, y); });
   if (!one) {
-    y = wNeed(doc, y + 4, 40);
+    y = wNeed(doc, y + 4, 46);
     y = pdfPara(doc, y, 'Demikian laporan ini kami sampaikan. Apabila ada hal yang perlu dibahas lebih lanjut, kami siap menjelaskan. Atas perhatiannya kami ucapkan terima kasih.', 10);
-    doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.text('Hormat kami,', WM, y + 4);
-    doc.setFont('helvetica','bold'); doc.text(pdfText(me.name), WM, y + 22); doc.setFont('helvetica','normal'); doc.setTextColor(...GREY); doc.text(pdfText(ROLE[me.role]), WM, y + 27); doc.setTextColor(...INK);
+    doc.setFont('helvetica','normal'); doc.setFontSize(10); doc.setTextColor(...INK); doc.text('Hormat kami,', WM, y + 4);
+    doc.setFont('helvetica','bold'); doc.setTextColor(...NAVY); doc.text(pdfText(me.name), WM, y + 22); doc.setDrawColor(...GOLD); doc.setLineWidth(0.5); doc.line(WM, y + 24, WM + 40, y + 24);
+    doc.setFont('helvetica','normal'); doc.setTextColor(...GREY); doc.text(pdfText(ROLE[me.role] + ', Budihardjo Hardisurjo & Partners'), WM, y + 28.5); doc.setTextColor(...INK);
+    doc.setPage(toc.page);
+    doc.__sec.forEach((s, k) => { const c = Math.floor(k / toc.rows), r = k % toc.rows, xx = WM + 5 + c * toc.cw, yy = toc.y + r * 6.2;
+      doc.setFont('helvetica','bold'); doc.setFontSize(8.6); doc.setTextColor(...GOLD); doc.text(String(k + 1).padStart(2, '0'), xx, yy);
+      doc.setFont('helvetica','normal'); doc.setTextColor(...INK); doc.text(pdfText(s[0]), xx + 7, yy);
+      doc.setTextColor(...GREY); doc.text(String(s[1]), xx + toc.cw - 6, yy, {align:'right'}); });
   }
-  wFinish(doc, x);
+  bFinish(doc, 'Laporan Mingguan - ' + x.label, 'Rahasia - untuk internal firma');
   return doc;
 }
 async function downloadWeekly(ids){
