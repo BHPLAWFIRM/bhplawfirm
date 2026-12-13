@@ -902,6 +902,8 @@ body{background:var(--bg)}
   .toasts{bottom:max(76px,env(safe-area-inset-bottom,0px))}
 }
 @media (max-width:420px){.g-logo{display:none}.g-av{display:none}}
+/* Favorit sudah ada di rail kiri: jangan diulang di panel (layar lebar). Di HP tetap tampil di laci menu. */
+@media (min-width:881px){.app.ws .nav-fav{display:none}.app.ws .nav-fav + .nav-group > .nav-label:first-child{padding-top:4px!important}}
 </style>
 
 <div id="root"></div>
@@ -1230,7 +1232,7 @@ function renderApp(){
   const navBtn = n => `<button class="nav-btn" data-act="go" data-v="${n[0]}" ${ui.view === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}<span>${n[1]}</span>${badge(n[0])}</button>`;
   const prim = (PRIMARY[me.role] || []).map(v => items.find(n => n[0] === v)).filter(Boolean);
   const rest = items.filter(n => !prim.includes(n));
-  const nav = `<div class="nav-group"><div class="nav-label">Favorit</div>${prim.map(navBtn).join('')}</div>
+  const nav = `<div class="nav-group nav-fav"><div class="nav-label">Favorit</div>${prim.map(navBtn).join('')}</div>
     <div class="nav-group">${groups.map(([g, gl]) => { const its = rest.filter(n => n[4] === g); return its.length ? `<div class="nav-label">${gl}</div>${its.map(navBtn).join('')}` : ''; }).join('')}</div>`;
   const bellN = notifCount(); if (ui.introFor !== me.id) { ui.introFor = me.id; setTimeout(notifIntro, 700); }
   const railBtn = n => `<button class="rail-btn" data-act="go" data-v="${n[0]}" ${ui.view === n[0] ? 'aria-current="page"' : ''} title="${n[1]}">${ic(n[2])}<span>${RAIL_LABEL[n[0]] || n[1]}</span>${badge(n[0])}</button>`;
