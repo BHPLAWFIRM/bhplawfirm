@@ -1338,10 +1338,8 @@ function renderApp(){
   const navBtn = n => `<button class="nav-btn" data-act="go" data-v="${n[0]}" ${ui.view === n[0] ? 'aria-current="page"' : ''}>${ic(n[2])}<span>${n[1]}</span>${badge(n[0])}</button>`;
   const prim = (PRIMARY[me.role] || []).map(v => items.find(n => n[0] === v)).filter(Boolean);
   const rest = items.filter(n => !prim.includes(n));
-  const moreOpen = ui.navMore || rest.some(n => n[0] === ui.view);
   const nav = `<div class="nav-group">${prim.map(navBtn).join('')}</div>
-    <div class="nav-group"><button class="nav-more" data-act="navMore" aria-expanded="${moreOpen}">${ic(moreOpen ? 'left' : 'menu')}<span>${moreOpen ? 'Sembunyikan menu lainnya' : 'Menu lainnya (' + rest.length + ')'}</span></button>
-    ${moreOpen ? groups.map(([g, gl]) => { const its = rest.filter(n => n[4] === g); return its.length ? `<div class="nav-label">${gl}</div>${its.map(navBtn).join('')}` : ''; }).join('') : ''}</div>`;
+    <div class="nav-group">${groups.map(([g, gl]) => { const its = rest.filter(n => n[4] === g); return its.length ? `<div class="nav-label">${gl}</div>${its.map(navBtn).join('')}` : ''; }).join('')}</div>`;
   const bellN = me.role === 'associate' ? lateMine + (dailyOf(me.id, NEXT_WD) ? 0 : 1) : appr;
   return `<div class="app ${ui.navOpen ? 'nav-open' : ''} ${sideHidden() ? 'side-hidden' : ''}">
     <aside class="side" aria-label="Navigasi utama">
