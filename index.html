@@ -1281,7 +1281,7 @@ function renderApp(){
     </header>
     <nav class="rail" aria-label="Menu utama">${prim.map(railBtn).join('')}<button class="rail-btn rail-out" data-act="logout" title="Keluar">${ic('logout')}<span>Keluar</span></button></nav>
     <aside class="side" aria-label="Navigasi">
-      <div class="ws-head">${ldMark()}<div class="ws-sub">Ruang kerja Budihardjo Hardisurjo &amp; Partners</div><span class="role-tag">${ROLE[me.role]}</span></div>
+      <div class="ws-head">${ldMark()}<span class="role-tag">${ROLE[me.role]}</span></div>
       <nav class="nav">${nav}</nav>
       <div class="side-foot">
         <div class="me"><span class="av">${initials(me)}</span><div><div class="me-n">${esc(me.short)}</div><div class="me-r">${esc(catOf(me))}</div></div></div>
@@ -1798,44 +1798,46 @@ const numbered = (head, body, colStyles) => {
 const ntable = (doc, y, head, body, colStyles) => { doc.autoTable({...TBL(), startY:y, ...numbered(head, body, colStyles)}); return doc.lastAutoTable.finalY + 9; };
 const kvTable = (doc, y, rows) => { doc.autoTable({theme:'plain', styles:{font:'helvetica', fontSize:9.2, textColor:INK, cellPadding:2.6, valign:'top', overflow:'linebreak'}, margin:{left:PM, right:PM, top:16, bottom:18}, startY:y, body:rows.map(r => [pdfText(r[0]), pdfText(r[1])]), columnStyles:{0:{fontStyle:'bold', cellWidth:46, fillColor:SOFT, textColor:[60,60,60]}}, didDrawCell:d => { if (d.section === 'body') { doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); } }}); return doc.lastAutoTable.finalY + 9; };
 function buildMatterPDF(m){
-  const doc = pdfNew(); const c = client(m.clientId); const ups = sortedUpdates(m); const l = ups[0];
+  const doc = pdfNew('portrait'); doc.__wm = WM; doc.__top = 24; const c = client(m.clientId); const ups = sortedUpdates(m); const l = ups[0];
   const pm = user(m.picMain)?.short || '-', ps = (m.picSupport || []).map(id => user(id)?.short).filter(Boolean).join(', ') || '-';
-  let y = pdfHeader(doc, 'Laporan Perkembangan Perkara', m.title + ' - ' + c.name, [['Kategori klien', c.engagement]]);
-  const late = l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0;
-  y = pdfStats(doc, y, [['Status perkara', m.status, m.caseNo || m.area], ['PIC Utama', pm, ps !== '-' ? 'Pendamping: ' + ps : 'Tanpa pendamping'], ['Langkah berikutnya', l && l.nextDate ? fDate(l.nextDate) : '-', late ? `Terlambat ${-daysFrom(l.nextDate)} hari` : (l && l.next ? 'Target penyelesaian' : 'Belum ditentukan')]]);
-  y = pdfSection(doc, y, '1. Informasi perkara');
-  y = kvTable(doc, y + 1, [['Klien', c.name], ['Kategori klien', c.engagement], ['Bidang', m.area], ['Nomor perkara', m.caseNo || 'Non-litigasi'], ['Pihak lawan', m.lawan || '-'], ['PIC Utama', pm], ['PIC Pendamping', ps], ['Status perkara', m.status + (HOLD(m) && m.hold ? ` sejak ${fDate(m.hold.since)}. Alasan: ${m.hold.reason}${m.hold.until ? ' Perkiraan dilanjutkan ' + fDate(m.hold.until) + '.' : ''}` : '')], ['Tanggal dibuka', fDate(m.opened)]]);
-  y = pdfSection(doc, y, '2. Status penanganan terkini');
-  y = kvTable(doc, y + 1, l ? [['Tanggal', fLong(l.date)], ['Status', l.status], ['Uraian', l.desc]] : [['Status', 'Belum ada catatan penanganan']]);
-  y = pdfSection(doc, y, '3. Langkah selanjutnya');
+  let y = bHead(doc, 'LAPORAN PERKARA', 'Laporan Perkembangan Perkara', m.title + ' - ' + c.name, `Disusun oleh ${me.name} (${ROLE[me.role]}) pada ${fLong(TODAY)}`, 'Rahasia');
+  const late = l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0; const ag = nextEvent(m);
+  y = bTiles(doc, y, [['Status perkara', m.status, m.caseNo || m.area, 'gold'], ['PIC Utama', pm, ps !== '-' ? 'Pendamping: ' + ps : 'Tanpa pendamping'],
+    ['Langkah berikutnya', l && l.nextDate ? fDate(l.nextDate) : '-', late ? `Terlambat ${-daysFrom(l.nextDate)} hari` : (l && l.next ? 'Target penyelesaian' : 'Belum ditentukan'), late ? 'bad' : ''],
+    ['Agenda berikutnya', ag ? fDate(ag.date) : '-', ag ? `${ag.type}${ag.time ? ', ' + ag.time + ' WIB' : ''}` : 'Belum dijadwalkan']], 4);
+  y = wHeading(doc, y, 1, 'Informasi perkara');
+  y = bCard(doc, y, [['Klien', c.name], ['Kategori klien', c.engagement], ['Bidang', m.area || '-'], ['Nomor perkara', m.caseNo || 'Non-litigasi'], ['Pihak lawan', m.lawan || '-'], ['Tanggal dibuka', fDate(m.opened)], ['PIC Utama', pm], ['PIC Pendamping', ps],
+    ['Status perkara', m.status + (HOLD(m) && m.hold ? ` sejak ${fDate(m.hold.since)}. Alasan: ${m.hold.reason}${m.hold.until ? ' Perkiraan dilanjutkan ' + fDate(m.hold.until) + '.' : ''}` : ''), HOLD(m) ? GOLD : m.status === 'Selesai' ? OKC : NAVY, true]]);
+  y = wHeading(doc, y, 2, 'Status penanganan terkini');
+  y = l ? wKv(doc, y, [['Tanggal', fLong(l.date)], ['Status', l.status], ['Uraian', l.desc]]) : pdfPara(doc, y, 'Belum ada catatan penanganan untuk perkara ini.');
+  y = wHeading(doc, y, 3, 'Langkah selanjutnya');
   const nd = l && l.nextDate ? fLong(l.nextDate) + (late ? `  (terlambat ${-daysFrom(l.nextDate)} hari)` : '') : '-';
-  y = kvTable(doc, y + 1, [['Langkah', (l && l.next) || (m.status === 'Selesai' ? 'Perkara telah selesai' : 'Belum ditentukan')], ['Target tanggal', nd], ['Penanggung jawab', pm + (ps !== '-' ? ', didampingi ' + ps : '')], ['Agenda berikutnya', (() => { const ag = nextEvent(m); return ag ? `${ag.type}: ${ag.title}, ${fLong(ag.date)}${ag.time ? ' pukul ' + ag.time + ' WIB' : ''}` : 'Belum dijadwalkan'; })()]]);
-  y = pdfSection(doc, y, '4. Riwayat penanganan');
-  y = ntable(doc, y + 1, ['Tanggal','Status','Uraian','Langkah selanjutnya','Dicatat oleh'],
+  y = wKv(doc, y, [['Langkah', (l && l.next) || (m.status === 'Selesai' ? 'Perkara telah selesai' : 'Belum ditentukan')], ['Target tanggal', nd], ['Penanggung jawab', pm + (ps !== '-' ? ', didampingi ' + ps : '')], ['Agenda berikutnya', ag ? `${ag.type}: ${ag.title}, ${fLong(ag.date)}${ag.time ? ' pukul ' + ag.time + ' WIB' : ''}${ag.location ? ' di ' + ag.location : ''}` : 'Belum dijadwalkan']]);
+  y = wHeading(doc, wNeed(doc, y, 45), 4, 'Riwayat penanganan');
+  y = pdfPara(doc, y, ups.length ? `${ups.length} catatan penanganan, diurutkan dari yang paling awal.` : 'Belum ada catatan penanganan.', 9.5);
+  if (ups.length) y = tbl(doc, y, ['Tanggal','Status','Uraian','Langkah selanjutnya','Dicatat oleh'],
     ups.slice().reverse().map(u => [fDate(u.date), u.status, u.desc, (u.next || '-') + (u.nextDate ? '\nTarget: ' + fDate(u.nextDate) : ''), user(u.by)?.short || '-']),
-    {0:{cellWidth:22}, 1:{cellWidth:26}, 3:{cellWidth:42}, 4:{cellWidth:24}});
+    {0:{cellWidth:22}, 1:{cellWidth:28}, 3:{cellWidth:44}, 4:{cellWidth:26}});
   if (c.engagement === 'Retainer' && c.retainer) {
-    y = pdfSection(doc, y, '5. Pemakaian kuota retainer, ' + ymLabel(CUR_YM));
-    y = ntable(doc, y + 1, ['Jasa hukum','Kuota per bulan','Terpakai','Sisa'],
-      c.retainer.services.map(sv => { const u = svcUsed(c.id, sv.name); const left = sv.quota - u; return [sv.name, `${sv.quota} ${sv.unit}`, `${u} ${sv.unit}`, left >= 0 ? `${left} ${sv.unit}` : `Lebih ${-left} ${sv.unit}`]; }),
-      {1:{cellWidth:32}, 2:{cellWidth:28}, 3:{cellWidth:30}});
+    y = wHeading(doc, wNeed(doc, y, 50), 5, 'Pemakaian kuota retainer ' + ymLabel(CUR_YM));
+    y = qMeters(doc, y + 1, c, CUR_YM);
   }
-  pdfFooter(doc, `Laporan perkara ${m.title} untuk ${c.name}.`);
+  bFinish(doc, 'Laporan Perkara - ' + m.title, 'Rahasia');
   return doc;
 }
 function buildSummaryPDF(list){
-  const doc = pdfNew('landscape');
+  const doc = pdfNew('landscape'); doc.__wm = WM; doc.__top = 24;
   const filt = [ui.tFilter === 'Semua' ? 'Semua kategori klien' : 'Klien ' + ui.tFilter, ui.tStatus === 'Semua' ? 'semua status' : 'perkara ' + ui.tStatus.toLowerCase()].join(', ');
-  let y = pdfHeader(doc, 'Laporan Ringkas Tracking Perkara', 'Diurutkan menurut target langkah selanjutnya yang paling dekat.', [['Cakupan', filt]]);
+  let y = bHead(doc, 'LAPORAN TRACKING PERKARA', 'Laporan Ringkas Tracking Perkara', 'Cakupan: ' + filt, `Disusun oleh ${me.name} (${ROLE[me.role]}) pada ${fLong(TODAY)}  |  Diurutkan menurut target langkah selanjutnya yang paling dekat`, 'Rahasia');
   const lates = list.filter(m => { const l = latest(m); return l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0; }).length;
   const soon = list.filter(m => { const l = latest(m); return l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) >= 0 && daysFrom(l.nextDate) <= 7; }).length;
-  y = pdfStats(doc, y, [['Jumlah perkara', String(list.length), 'Sesuai filter'], ['Langkah 7 hari ke depan', String(soon), 'Perlu dikerjakan segera'], ['Langkah terlambat', String(lates), lates ? 'Perlu ditindaklanjuti' : 'Semua sesuai target'], ['On hold', String(list.filter(HOLD).length), 'Penanganan ditunda']]);
-  ntable(doc, y, ['Perkara','Klien','PIC','Status penanganan terkini','Langkah selanjutnya'],
+  y = bTiles(doc, y, [['Jumlah perkara', String(list.length), 'Sesuai filter', 'gold'], ['Langkah 7 hari ke depan', String(soon), 'Perlu dikerjakan segera'], ['Langkah terlambat', String(lates), lates ? 'Perlu ditindaklanjuti' : 'Semua sesuai target', lates ? 'bad' : ''], ['On hold', String(list.filter(HOLD).length), 'Penanganan ditunda']], 4);
+  tbl(doc, y, ['Perkara','Klien','PIC','Status penanganan terkini','Langkah selanjutnya','Agenda berikutnya'],
     list.map(m => { const c = client(m.clientId), l = latest(m); const late = l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0;
       return [`${m.title}\nStatus: ${m.status}`, `${c.name}\n(${c.engagement})`, `Utama: ${user(m.picMain)?.short || '-'}\nPendamping: ${(m.picSupport || []).map(id => user(id)?.short).join(', ') || '-'}`,
-        l ? `${fDate(l.date)} - ${l.status}\n${l.desc}` : 'Belum ada catatan', l && l.next ? `${l.next}\nTarget: ${l.nextDate ? fDate(l.nextDate) : '-'}${late ? ' (TERLAMBAT)' : ''}` : '-']; }),
-    {0:{cellWidth:52}, 1:{cellWidth:40}, 2:{cellWidth:42}, 4:{cellWidth:58}});
-  pdfFooter(doc, 'Hanya untuk penggunaan internal Budihardjo Hardisurjo & Partners dan klien terkait.');
+        l ? `${fDate(l.date)} - ${l.status}\n${l.desc}` : 'Belum ada catatan', l && l.next ? `${l.next}\nTarget: ${l.nextDate ? fDate(l.nextDate) : '-'}${late ? ' (TERLAMBAT)' : ''}` : '-', agendaText(nextEvent(m))]; }),
+    {0:{cellWidth:46}, 1:{cellWidth:36}, 2:{cellWidth:38}, 4:{cellWidth:48}, 5:{cellWidth:38}});
+  bFinish(doc, 'Laporan Ringkas Tracking Perkara', 'Rahasia');
   return doc;
 }
 function quotaMonths(c, ym){
@@ -3290,7 +3292,7 @@ function bHead(doc, kind, title, sub, meta, conf){
 function bFinish(doc, label, conf){
   const n = doc.getNumberOfPages(), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight();
   for (let i = 1; i <= n; i++) { doc.setPage(i);
-    if (i > 1) { bLogo(doc, WM, 6.5, 38); doc.setFont('helvetica','normal'); doc.setFontSize(7.8); doc.setTextColor(...GREY); doc.text(pdfText(label), W - WM, 11.5, {align:'right'});
+    if (i > 1) { bLogo(doc, WM, 6.5, 38); doc.setFont('helvetica','normal'); doc.setFontSize(7.8); doc.setTextColor(...GREY); doc.text(doc.splitTextToSize(pdfText(label), W - 2*WM - 50)[0], W - WM, 11.5, {align:'right'});
       doc.setDrawColor(...GOLD); doc.setLineWidth(0.4); doc.line(WM, 15.5, WM + 14, 15.5); doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(WM + 14, 15.5, W - WM, 15.5); }
     doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(WM, H - 11, W - WM, H - 11);
     doc.setFont('helvetica','bold'); doc.setFontSize(7.6); doc.setTextColor(...NAVY); doc.text('Budihardjo Hardisurjo & Partners', WM, H - 6.5);
@@ -3305,7 +3307,7 @@ function bTiles(doc, y, tiles, cols){
     doc.setFillColor(...(t[3] === 'gold' ? GOLDT : TINT)); doc.roundedRect(x, yy, cw, h, 1.6, 1.6, 'F');
     doc.setFillColor(...tone); doc.rect(x, yy + 3, 1.1, h - 6, 'F');
     doc.setFont('helvetica','normal'); doc.setFontSize(7.3); doc.setTextColor(...GREY); doc.text(pdfText(t[0].toUpperCase()), x + 4, yy + 5.6);
-    doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(...(t[3] === 'bad' ? BAD : NAVY)); doc.text(pdfText(t[1]), x + 4, yy + 12.2);
+    doc.setFont('helvetica','bold'); let fs = 13; doc.setFontSize(fs); while (fs > 8.5 && doc.getTextWidth(pdfText(t[1])) > cw - 6) doc.setFontSize(fs -= 0.5); doc.setTextColor(...(t[3] === 'bad' ? BAD : NAVY)); doc.text(pdfText(t[1]), x + 4, yy + 12.2);
     if (t[2]) { doc.setFont('helvetica','normal'); doc.setFontSize(7.2); doc.setTextColor(...GREY); doc.text(doc.splitTextToSize(pdfText(t[2]), cw - 6)[0], x + 4, yy + 16.6); } });
   doc.setTextColor(...INK); return y + Math.ceil(tiles.length / cols) * (h + gap) + 3;
 }
