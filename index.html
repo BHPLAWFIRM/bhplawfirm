@@ -1179,7 +1179,6 @@ const PAGE_DESC = {
   tasks:'Tugas tim, dari belum mulai sampai selesai',
   calendar:'Jadwal sidang, rapat, dan tenggat',
   daily:'Rencana kerja H-1 dan realisasinya',
-  documents:'Berkas perkara dan versinya',
   pic:'Usulan dan persetujuan PIC Utama dan Pendamping',
   clients:'Data klien retainer dan case per case',
   billing:'Invoice, pembayaran, serta fee dan termin perkara',
@@ -1209,7 +1208,6 @@ const NAV = [
   ['tasks','Tugas','check',['associate','ma'],'kerja'],
   ['calendar','Kalender & Sidang','calendar',['associate','ma','mp'],'kerja'],
   ['daily','Laporan Harian','clock',['associate','ma','mp'],'kerja'],
-  ['documents','Dokumen','file',['associate','ma'],'kerja'],
   ['pic','Penetapan PIC','usercog',['ma','mp'],'firma'],
   ['clients','Klien','building',['ma','mp'],'firma'],
   ['billing','Tagihan','receipt',['ma','mp'],'firma'],
@@ -2077,17 +2075,6 @@ function dView(id){
 }
 
 /* ---- Dokumen ---- */
-VIEWS.documents = () => {
-  const v = visIds();
-  let list = S.documents.filter(d => v.has(d.matterId));
-  if (ui.docMatter !== 'all') list = list.filter(d => d.matterId === ui.docMatter);
-  list.sort((a,b) => b.date.localeCompare(a.date));
-  return `<div class="toolbar"><div class="field" style="flex-direction:row;align-items:center;gap:8px"><label for="f-doc">Perkara</label><select id="f-doc" data-filter="docMatter" style="width:auto;max-width:70vw"><option value="all">Semua perkara</option>${myMatters().map(m => `<option value="${m.id}" ${ui.docMatter === m.id ? 'selected' : ''}>${esc(m.title)}</option>`).join('')}</select></div><span class="grow"></span><button class="btn primary" data-act="upload">${ic('upload')}Unggah dokumen</button></div>
-  <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Nama berkas</th><th>Jenis</th><th>Perkara</th><th>Versi</th><th>Diunggah oleh</th><th>Tanggal</th></tr></thead><tbody>
-  ${list.map(d => `<tr><td style="min-width:240px"><span class="person">${ic('file')}${safeUrl(d.url) ? `<a class="strong" href="${esc(d.url)}" target="_blank" rel="noopener noreferrer" data-act="extLink">${esc(d.name)} ${ic('ext')}</a>` : `<span class="strong">${esc(d.name)}</span>`}</span>${docIdOf(d.url) ? `<div style="margin-top:6px">${btn(ic('file') + 'Edit di aplikasi', 'gDocOpen', {id:docIdOf(d.url)})}</div>` : sheetIdOf(d.url) && /spreadsheets/.test(d.url) ? `<div style="margin-top:6px">${btn(ic('grid') + 'Edit di aplikasi', 'gSheetGo', {id:sheetIdOf(d.url)})}</div>` : ''}</td><td>${pill(d.type)}</td><td style="min-width:180px">${esc(matter(d.matterId).title)}</td><td class="mono">v${d.version}</td><td><span class="person">${av(d.by)}<span>${esc(user(d.by)?.short || '')}</span></span></td><td class="num">${fDate(d.date)}</td></tr>`).join('') || emptyRow(6, 'Belum ada dokumen untuk perkara ini.')}
-  </tbody></table></div></section>`;
-};
-
 /* ---- Google Workspace (via claude.ai connectors) ---- */
 const GD = 'Google Drive', GS = 'Google Sheets', GDOC = 'Google Docs';
 const G = {mcp:null, ready:false, checked:false, tab:'docs', q:'', type:'all', files:[], next:null, fState:'idle', fErr:null, loaded:false, path:[],
@@ -2169,7 +2156,6 @@ function gFileActs(f){
   else if (k === 'sheet') a += btn(ic('grid') + 'Edit di aplikasi', 'gSheetGo', {id:f.id}, 'primary');
   else a += btn(ic('eye') + 'Pratinjau', 'gPreview', {id:f.id});
   if (f.url && k !== 'folder') a += `<a class="btn sm" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" data-act="extLink">${ic('ext')}Google</a>`;
-  if (me.role !== 'mp' && f.url && k !== 'folder') a += btn(ic('link') + 'Tautkan', 'gLink', {id:f.id});
   return `<div class="acts">${a}</div>`;
 }
 function gFileTable(files, state, emptyMsg){
@@ -3574,7 +3560,6 @@ function openMatter(id){
   const m = matter(id); const c = client(m.clientId);
   const ts = S.tasks.filter(t => t.matterId === id && t.status !== 'Selesai').sort(byDue);
   const ev = S.events.filter(e => e.matterId === id && e.date >= TODAY).sort(byDT);
-  const docs = S.documents.filter(d => d.matterId === id);
   const showMoney = me.role !== 'associate';
   openModal('Detail perkara', `
     <div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="font-size:19px">${esc(m.title)}</h2>${pill(m.status)}</div><div class="sub" style="margin-top:4px">${esc(c.name)} · ${m.area}</div></div>
@@ -3594,7 +3579,7 @@ function openMatter(id){
     ${showMoney ? feeBlock(m) : ''}
     <div class="section-t">Tugas terbuka</div><div class="boxed">${taskList(ts, true)}</div>
     <div class="section-t">Agenda mendatang</div><div class="boxed">${agendaList(ev)}</div>
-    <div class="section-t">Dokumen</div><div class="boxed">${docs.length ? `<div class="list">${docs.map(d => `<div class="li">${ic('file')}<div class="li-main"><div class="li-title">${esc(d.name)}</div><div class="li-sub">${esc(d.type)} · v${d.version} · ${fDate(d.date)}</div></div></div>`).join('')}</div>` : empty('Belum ada dokumen.')}</div>
+
   `, true);
 }
 
@@ -4262,7 +4247,7 @@ const ACTS = {
     const c = client(d.id); const mids = S.matters.filter(m => m.clientId === c.id).map(m => m.id);
     const n = {m:mids.length, i:S.invoices.filter(i => i.clientId === c.id).length, u:S.usage.filter(u => u.clientId === c.id).length, t:S.tasks.filter(t => mids.includes(t.matterId)).length, e:S.events.filter(e => mids.includes(e.matterId)).length, d:S.documents.filter(x => mids.includes(x.matterId)).length};
     const paid = S.invoices.filter(i => i.clientId === c.id && ['Terkirim','Lunas'].includes(i.status)).length;
-    const li = [[n.m,'perkara beserta tracking, fee, dan usulan PIC'], [n.i,'tagihan'], [n.u,'catatan pemakaian kuota retainer'], [n.t,'tugas'], [n.e,'agenda kalender'], [n.d,'dokumen']].filter(x => x[0]);
+    const li = [[n.m,'perkara beserta tracking, fee, dan usulan PIC'], [n.i,'tagihan'], [n.u,'catatan pemakaian kuota retainer'], [n.t,'tugas'], [n.e,'agenda kalender']].filter(x => x[0]);
     openModal('Hapus klien?', `<form class="form" data-form="delClient" data-id="${c.id}">
       <div><div class="strong">${esc(c.name)}</div><div class="sub">${esc(c.engagement)} · ${esc(c.type)}</div></div>
       <div class="del-box">${li.length ? `<b>Data berikut ikut terhapus permanen:</b><ul>${li.map(x => `<li>${x[0]} ${x[1]}</li>`).join('')}</ul>` : '<b>Klien ini belum memiliki perkara, tagihan, atau catatan lain.</b>'}</div>
