@@ -34,3 +34,10 @@ Situs ini HTML statis, tanpa proses build.
 2. **Add New… → Project → Import** repositori `bhplawfirm`.
 3. Framework Preset: **Other**. Biarkan Build Command dan Output Directory kosong (sudah diatur di `vercel.json`).
 4. Klik **Deploy**. Setiap push ke branch `main` akan otomatis dideploy ulang.
+
+
+## Versi situs mandiri (HTML to Site / hosting statis)
+
+File `site/index.html` adalah versi bersih yang siap diunggah ke layanan hosting satu file HTML (misalnya HTML to Site, Netlify Drop, Firebase Hosting).
+Isinya sama dengan `index.html`, tanpa menu Google Workspace (hanya berfungsi di claude.ai), dengan judul, deskripsi, dan ikon tab sendiri.
+Tombol "Edit di aplikasi" pada draft proposal membuka Google Docs di tab baru.
