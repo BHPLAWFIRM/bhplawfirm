@@ -1523,8 +1523,8 @@ VIEWS.matters = () => {
     <div class="search">${ic('search')}<input id="q-matters" data-filter="mQuery" placeholder="Cari judul perkara, klien, nomor perkara" value="${esc(ui.mQuery)}" aria-label="Cari perkara"></div>
     <span class="grow"></span>${me.role === 'ma' ? `<button class="btn" data-act="legacyMatter">${ic('upload')}Perkara terdahulu</button><button class="btn primary" data-act="newMatter">${ic('plus')}Perkara baru</button>` : ''}</div>
   ${me.role === 'associate' ? `<div class="note">Menampilkan perkara tempat Anda menjadi anggota tim.</div>` : ''}
-  <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Perkara</th><th>Klien</th><th>Bidang</th><th>PIC</th><th>Agenda berikut</th><th>Status</th></tr></thead><tbody>
-  ${list.map(m => `<tr class="click" data-act="openMatter" data-id="${m.id}"><td style="min-width:240px"><div class="strong">${esc(m.title)}</div>${m.caseNo ? `<div class="sub mono">${esc(m.caseNo)}</div>` : ''}${m.legacy ? `<div class="sub">Perkara terdahulu · mulai ${fDate(m.opened)}</div>` : ''}</td><td style="min-width:160px">${esc(client(m.clientId).name)}<div class="sub">${esc(client(m.clientId).engagement || '')}</div></td><td>${m.area}</td><td>${avStack([m.picMain, ...(m.picSupport || [])].filter(Boolean))}</td><td>${nextAgenda(m.id)}</td><td>${pill(m.status)}</td></tr>`).join('') || emptyRow(6, 'Tidak ada perkara yang cocok dengan filter.')}
+  <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Perkara</th><th>Klien</th><th>Bidang</th><th>PIC</th><th>Agenda berikut</th><th>Status</th>${me.role === 'ma' ? '<th></th>' : ''}</tr></thead><tbody>
+  ${list.map(m => `<tr class="click" data-act="openMatter" data-id="${m.id}"><td style="min-width:240px"><div class="strong">${esc(m.title)}</div>${m.caseNo ? `<div class="sub mono">${esc(m.caseNo)}</div>` : ''}${m.legacy ? `<div class="sub">Perkara terdahulu · mulai ${fDate(m.opened)}</div>` : ''}</td><td style="min-width:160px">${esc(client(m.clientId).name)}<div class="sub">${esc(client(m.clientId).engagement || '')}</div></td><td>${m.area}</td><td>${avStack([m.picMain, ...(m.picSupport || [])].filter(Boolean))}</td><td>${nextAgenda(m.id)}</td><td>${pill(m.status)}</td>${me.role === 'ma' ? `<td class="right"><button class="icon-btn" data-act="askDelMatter" data-id="${m.id}" aria-label="Hapus" title="Hapus" style="color:var(--bad)">${ic('trash')}</button></td>` : ''}</tr>`).join('') || emptyRow(me.role === 'ma' ? 7 : 6, 'Tidak ada perkara yang cocok dengan filter.')}
   </tbody></table></div></section>`;
 };
 
@@ -2703,9 +2703,9 @@ VIEWS.clients = () => {
     ${kpi('Melewati kuota layanan bulan ini', `<span class="${over.length ? 't-bad' : ''}">${over.length}</span>`, over.length ? over.map(c => esc(c.name)).join(', ') : 'Semua klien retainer masih dalam kuota')}
   </div>
   <div class="toolbar">${seg('cFilter', ['Semua','Retainer','Case per Case'], counts)}<span class="grow"></span>${me.role === 'ma' ? `<button class="btn primary" data-act="newClient">${ic('plus')}Klien baru</button>` : ''}</div>
-  <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Klien</th><th>Kategori</th><th class="right">Retainer per bulan</th><th style="min-width:200px">Kuota jasa hukum bulan ini</th><th>Kontrak s.d.</th><th class="right">Perkara aktif</th><th class="right">Piutang</th></tr></thead><tbody>
+  <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Klien</th><th>Kategori</th><th class="right">Retainer per bulan</th><th style="min-width:200px">Kuota jasa hukum bulan ini</th><th>Kontrak s.d.</th><th class="right">Perkara aktif</th><th class="right">Piutang</th>${me.role === 'ma' ? '<th></th>' : ''}</tr></thead><tbody>
   ${list.map(c => { const act = S.matters.filter(m => m.clientId === c.id && m.status === 'Aktif').length; const ar = sum(S.invoices.filter(i => i.clientId === c.id && i.status === 'Terkirim'), i => i.amount); const od = S.invoices.some(i => i.clientId === c.id && effInv(i) === 'Jatuh Tempo'); const R = c.engagement === 'Retainer';
-    return `<tr class="click" data-act="openClient" data-id="${c.id}"><td style="min-width:210px"><div class="strong">${esc(c.name)}</div><div class="sub">${c.type} · ${esc(c.industry)} · PIC ${esc(c.pic)}</div></td><td>${pill(c.engagement)}</td><td class="right num">${R ? rp(c.retainer.fee) : '<span class="sub">-</span>'}</td><td>${retCell(c)}</td><td class="num ${R && daysFrom(c.retainer.end) <= 60 ? 't-bad' : ''}">${R ? fDate(c.retainer.end) : '<span class="sub">Per perkara</span>'}</td><td class="right num">${act}</td><td class="right num ${od ? 't-bad' : ''}">${ar ? rp(ar) : '-'}</td></tr>`; }).join('') || emptyRow(7, 'Tidak ada klien di kategori ini.')}
+    return `<tr class="click" data-act="openClient" data-id="${c.id}"><td style="min-width:210px"><div class="strong">${esc(c.name)}</div><div class="sub">${c.type} · ${esc(c.industry)} · PIC ${esc(c.pic)}</div></td><td>${pill(c.engagement)}</td><td class="right num">${R ? rp(c.retainer.fee) : '<span class="sub">-</span>'}</td><td>${retCell(c)}</td><td class="num ${R && daysFrom(c.retainer.end) <= 60 ? 't-bad' : ''}">${R ? fDate(c.retainer.end) : '<span class="sub">Per perkara</span>'}</td><td class="right num">${act}</td><td class="right num ${od ? 't-bad' : ''}">${ar ? rp(ar) : '-'}</td>${me.role === 'ma' ? `<td class="right"><button class="icon-btn" data-act="askDelClient" data-id="${c.id}" aria-label="Hapus" title="Hapus" style="color:var(--bad)">${ic('trash')}</button></td>` : ''}</tr>`; }).join('') || emptyRow(me.role === 'ma' ? 8 : 7, 'Tidak ada klien di kategori ini.')}
   </tbody></table></div></section>`;
 };
 
@@ -3571,7 +3571,7 @@ function openMatter(id){
   const ev = S.events.filter(e => e.matterId === id && e.date >= TODAY).sort(byDT);
   const showMoney = me.role !== 'associate';
   openModal('Detail perkara', `
-    <div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="font-size:19px">${esc(m.title)}</h2>${pill(m.status)}</div><div class="sub" style="margin-top:4px">${esc(c.name)} · ${m.area}</div></div>
+    <div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="font-size:19px">${esc(m.title)}</h2>${pill(m.status)}${me.role === 'ma' ? `<span style="flex:1"></span>${btn(ic('trash') + 'Hapus perkara', 'askDelMatter', {id:m.id}, 'danger')}` : ''}</div><div class="sub" style="margin-top:4px">${esc(c.name)} · ${m.area}</div></div>
     <div class="kv">
       <div><span>Nomor perkara</span><b class="mono">${esc(m.caseNo || 'Non-litigasi')}</b></div>
       <div><span>Pihak lawan / lawan transaksi</span><b>${esc(m.lawan || '-')}</b></div>
@@ -3969,6 +3969,17 @@ const FORMS = {
     m.updates = m.updates.filter(x => x.id !== u.id);
     logAct(`menghapus catatan penanganan ${m.title}: ${u.status}`); save(); render(); openTrack(m.id); toast('Catatan penanganan dihapus');
   },
+  delMatter(d, f){
+    if (me.role !== 'ma') return;
+    const m = matter(f.dataset.id); if (!m) return; const inM = x => x.matterId === m.id;
+    const team = [m.picMain, ...(m.picSupport || []), ...(m.team || [])].filter(Boolean);
+    S.matters = S.matters.filter(x => x.id !== m.id);
+    S.tasks = S.tasks.filter(t => !inM(t)); S.events = S.events.filter(e => !inM(e)); S.invoices = S.invoices.filter(i => !inM(i));
+    S.picProposals = S.picProposals.filter(q => !inM(q)); if (S.documents) S.documents = S.documents.filter(x => !inM(x));
+    S.usage.forEach(u => { if (inM(u)) u.matterId = ''; });
+    S.dailies.forEach(r => (r.items || []).forEach(it => { if (inM(it)) it.matterId = ''; }));
+    logAct(`menghapus perkara ${m.title}`, {view:'matters', to:team, only:false}); done(`Perkara ${m.title} dihapus`);
+  },
   delClient(d, f){
     if (me.role !== 'ma') return;
     const c = client(f.dataset.id); if (!c) return; const mids = S.matters.filter(m => m.clientId === c.id).map(m => m.id);
@@ -4269,6 +4280,20 @@ const ACTS = {
       <div class="form-foot"><button type="button" class="btn" data-act="backTrack" data-id="${m.id}">Batal</button><button class="btn danger" type="submit">${ic('trash')}Hapus catatan</button></div></form>`);
   },
   backTrack(d){ closeModal(); openTrack(d.id); },
+  askDelMatter(d){
+    if (me.role !== 'ma') return; const m = matter(d.id); if (!m) return; const c = client(m.clientId);
+    const inM = x => x.matterId === m.id;
+    const n = {up:(m.updates || []).length, t:S.tasks.filter(inM).length, e:S.events.filter(inM).length, i:S.invoices.filter(inM).length, p:S.picProposals.filter(inM).length};
+    const paid = S.invoices.filter(i => inM(i) && ['Terkirim','Lunas'].includes(i.status)).length;
+    const li = [[n.up,'catatan tracking penanganan'], [n.t,'tugas'], [n.e,'agenda kalender'], [n.i,'tagihan'], [n.p,'usulan PIC']].filter(x => x[0]);
+    openModal('Hapus perkara?', `<form class="form" data-form="delMatter" data-id="${m.id}">
+      <div><div class="strong">${esc(m.title)}</div><div class="sub">${esc(c.name)} · ${esc(m.area || '')}${m.caseNo ? ' · ' + esc(m.caseNo) : ''}</div></div>
+      <div class="del-box">${li.length ? `<b>Data berikut ikut terhapus permanen:</b><ul>${li.map(x => `<li>${x[0]} ${x[1]}</li>`).join('')}</ul>` : '<b>Perkara ini belum memiliki tracking, tugas, agenda, atau tagihan.</b>'}</div>
+      <div class="note">Klien ${esc(c.name)} tetap ada. Kegiatan laporan harian dan catatan kuota retainer yang menyebut perkara ini tetap disimpan, hanya keterangan perkaranya yang dikosongkan.</div>
+      ${paid ? `<div class="note"><b>Perhatian:</b> ${paid} tagihan perkara ini sudah terkirim atau lunas. Simpan arsip nomor invoice-nya terlebih dahulu bila masih diperlukan.</div>` : ''}
+      ${li.length ? `<label style="display:flex;gap:8px;align-items:flex-start;font-size:13.5px"><input type="checkbox" name="ok" required style="width:auto;margin-top:3px">Saya mengerti bahwa perkara dan data di atas akan dihapus dan tidak dapat dikembalikan.</label>` : ''}
+      <div class="form-foot"><button type="button" class="btn" data-act="closeModal">Batal</button><button class="btn danger" type="submit">${ic('trash')}Hapus perkara</button></div></form>`);
+  },
   askDelClient(d){
     const c = client(d.id); const mids = S.matters.filter(m => m.clientId === c.id).map(m => m.id);
     const n = {m:mids.length, i:S.invoices.filter(i => i.clientId === c.id).length, u:S.usage.filter(u => u.clientId === c.id).length, t:S.tasks.filter(t => mids.includes(t.matterId)).length, e:S.events.filter(e => mids.includes(e.matterId)).length, d:S.documents.filter(x => mids.includes(x.matterId)).length};
