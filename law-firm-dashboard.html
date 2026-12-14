@@ -1290,6 +1290,7 @@ const P = {
   upload:'<path d="M12 16V4M7 9l5-5 5 5M4 20h16"/>',
   refresh:'<path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/>',
   trash:'<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  edit:'<path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/>',
   pin:'<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
   pulse:'<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
   gauge:'<path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-5"/>',
@@ -2222,14 +2223,14 @@ VIEWS.daily = () => {
   const hist = S.dailies.filter(r => r.userId === me.id && r.date < CUR_WD).sort((a,b) => b.date.localeCompare(a.date)).slice(0, 10);
   const curLabel = CUR_WD === TODAY ? 'Hari ini, ' + fLong(CUR_WD) : 'Hari kerja terakhir, ' + fLong(CUR_WD);
   return `${tabs ? `<div class="toolbar">${tabs}</div>` : ''}
-  ${next ? `<div class="callout" style="background:var(--ok-soft)">${ic('check')}<div style="flex:1">Laporan rencana kerja untuk <b>${fLong(NEXT_WD)}</b> sudah dikirim (${next.items.length} kegiatan).</div>${btn('Ubah laporan', 'newDaily', {d:NEXT_WD})}</div>`
+  ${next ? `<div class="callout" style="background:var(--ok-soft)">${ic('check')}<div style="flex:1">Laporan rencana kerja untuk <b>${fLong(NEXT_WD)}</b> sudah dikirim (${next.items.length} kegiatan).</div><div class="acts">${dActs(next)}</div></div>`
     : `<div class="callout">${ic('info')}<div style="flex:1">Laporan rencana kerja untuk <b>${fLong(NEXT_WD)}</b> belum dikirim. Kirim paling lambat hari ini (H-1).</div>${btn(ic('plus') + 'Buat laporan', 'newDaily', {d:NEXT_WD}, 'primary')}</div>`}
   <div class="grid-2 even">
-    ${panel('Rencana ' + fLong(NEXT_WD), next ? dItems(next, false) : empty('Belum ada rencana untuk hari kerja berikutnya.'), next ? `<span class="sub">${sentInfo(next)}</span>` : '')}
-    ${panel(curLabel, cur ? dItems(cur, true) : empty('Tidak ada laporan untuk hari ini.'), cur ? `<span class="sub">${cur.items.filter(i => i.status === 'Selesai').length} dari ${cur.items.length} selesai</span>` : '')}
+    ${panel('Rencana ' + fLong(NEXT_WD), next ? dItems(next, false) : empty('Belum ada rencana untuk hari kerja berikutnya.'), next ? `<span class="sub">${sentInfo(next)}</span>${dActs(next)}` : '')}
+    ${panel(curLabel, cur ? dItems(cur, true) : empty('Tidak ada laporan untuk hari ini.'), cur ? `<span class="sub">${cur.items.filter(i => i.status === 'Selesai').length} dari ${cur.items.length} selesai</span>${dActs(cur)}` : '')}
   </div>
   ${panel('Riwayat laporan harian', `<div class="tbl-wrap"><table><thead><tr><th>Tanggal kerja</th><th>Dikirim</th><th class="right">Kegiatan</th><th class="right">Selesai</th><th class="right">Ditunda</th><th class="right"></th></tr></thead><tbody>
-    ${hist.map(r => `<tr><td class="num">${fLong(r.date)}</td><td>${sentInfo(r)}</td><td class="right num">${r.items.length}</td><td class="right num">${r.items.filter(i => i.status === 'Selesai').length}</td><td class="right num">${r.items.filter(i => i.status === 'Ditunda').length}</td><td><div class="acts">${btn('Lihat', 'dView', {r:r.id})}</div></td></tr>`).join('') || emptyRow(6, 'Belum ada riwayat.')}
+    ${hist.map(r => `<tr><td class="num">${fLong(r.date)}</td><td>${sentInfo(r)}</td><td class="right num">${r.items.length}</td><td class="right num">${r.items.filter(i => i.status === 'Selesai').length}</td><td class="right num">${r.items.filter(i => i.status === 'Ditunda').length}</td><td><div class="acts">${dActs(r, true)}</div></td></tr>`).join('') || emptyRow(6, 'Belum ada riwayat.')}
   </tbody></table></div>`)}`;
 };
 function dailyTeam(){
@@ -2244,18 +2245,24 @@ function dailyTeam(){
     ${kpi('Deadline pada tanggal ini', dueToday, 'Kegiatan yang deadline-nya jatuh pada tanggal ini')}
     ${kpi(past ? 'Realisasi' : 'Status', past ? `${items.filter(i => i.status === 'Selesai').length} <span class="sub" style="font-size:15px">/ ${items.length}</span>` : items.filter(i => i.status === 'Selesai').length, past ? `${items.filter(i => i.status === 'Ditunda').length} kegiatan ditunda` : 'kegiatan sudah selesai')}
   </div>
-  <div class="q-grid">${reps.map(({u, r}) => `<section class="panel"><div class="panel-h"><span class="person">${av(u.id)}<span><div class="strong">${esc(u.short)}</div><div class="sub">${esc(catOf(u))}</div></span></span><div>${sentInfo(r)}</div></div>${r ? dItems(r, false) : empty('Belum mengirim laporan untuk tanggal ini.')}</section>`).join('')}</div>`;
+  <div class="q-grid">${reps.map(({u, r}) => `<section class="panel"><div class="panel-h"><span class="person">${av(u.id)}<span><div class="strong">${esc(u.short)}</div><div class="sub">${esc(catOf(u))}</div></span></span><div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">${sentInfo(r)}${r ? dActs(r) : ''}</div></div>${r ? dItems(r, false) : empty('Belum mengirim laporan untuk tanggal ini.')}</section>`).join('')}</div>`;
 }
 function dRow(it){
   it = it || {matterId:'', text:'', deadline:''};
   const ms = myMatters().filter(m => m.status !== 'Selesai');
   return `<div class="svc-row d-row"><select class="d-m" aria-label="Perkara"><option value="">Internal / non-perkara</option>${ms.map(m => `<option value="${m.id}" ${m.id === it.matterId ? 'selected' : ''}>${esc(m.title)}</option>`).join('')}</select><input class="d-t" aria-label="Rencana kegiatan" placeholder="Apa yang akan dikerjakan" value="${esc(it.text)}"><input class="d-d" type="date" aria-label="Deadline" value="${it.deadline || ''}"><button type="button" class="icon-btn" data-act="dDel" aria-label="Hapus kegiatan">${ic('x')}</button></div>`;
 }
-function dailyForm(date){
-  date = date || NEXT_WD; const rep = dailyOf(me.id, date);
+const canEditDaily = r => r && r.userId === me.id;
+const canDelDaily = r => r && (r.userId === me.id || me.role === 'ma');
+const dActs = (r, view) => r ? `${view ? btn('Lihat', 'dView', {r:r.id}) : ''}${canEditDaily(r) ? btn(ic('edit') + 'Ubah', 'dEdit', {r:r.id}) : ''}${canDelDaily(r) ? btn(ic('trash') + 'Hapus', 'dRepDel', {r:r.id}, 'danger') : ''}` : '';
+function dailyForm(date, rid){
+  const byId = rid ? S.dailies.find(x => x.id === rid) : null;
+  if (rid && !canEditDaily(byId)) { toast('Hanya pembuat laporan yang dapat mengubah laporan ini.'); return; }
+  date = byId ? byId.date : (date || NEXT_WD); const rep = byId || dailyOf(me.id, date);
   const rows = rep ? rep.items : [{matterId:'', text:'', deadline:date}];
   openModal(rep ? 'Ubah laporan harian' : 'Laporan harian (rencana H-1)', `<form class="form" data-form="saveDaily">
-    <div class="form-row"><div class="field"><label for="dl-date">Rencana untuk tanggal</label><input id="dl-date" name="date" type="date" min="${TODAY}" value="${date}" required><span class="hint">Biasanya hari kerja berikutnya: ${fLong(NEXT_WD)}</span></div><div></div></div>
+    ${rep ? `<input type="hidden" name="date" value="${date}"><input type="hidden" name="rid" value="${rep.id}"><div class="field"><label>Laporan untuk tanggal</label><div class="strong">${fLong(date)}</div><span class="hint">Tanggal laporan tidak dapat diubah. Untuk tanggal lain, hapus laporan ini lalu buat laporan baru.</span></div>`
+      : `<div class="form-row"><div class="field"><label for="dl-date">Rencana untuk tanggal</label><input id="dl-date" name="date" type="date" min="${TODAY}" value="${date}" required><span class="hint">Biasanya hari kerja berikutnya: ${fLong(NEXT_WD)}</span></div><div></div></div>`}
     <div class="field"><label>Kegiatan yang akan dikerjakan</label>
       <div class="svc-row sub d-head" style="font-size:11.5px"><span>Perkara</span><span>Rencana kegiatan</span><span>Deadline tugas</span><span></span></div>
       <div id="dl-rows" class="svc-list">${rows.map(dRow).join('')}</div>
@@ -2265,7 +2272,7 @@ function dailyForm(date){
 }
 function dView(id){
   const r = S.dailies.find(x => x.id === id);
-  openModal(`Laporan harian · ${fLong(r.date)}`, `<div>${sentInfo(r)}</div><div class="boxed">${dItems(r, false)}</div>`, true);
+  openModal(`Laporan harian · ${fLong(r.date)}`, `<div>${sentInfo(r)}</div><div class="boxed">${dItems(r, false)}</div>${canEditDaily(r) || canDelDaily(r) ? `<div class="form-foot">${dActs(r)}</div>` : ''}`, true);
 }
 
 /* ---- Dokumen ---- */
@@ -4071,16 +4078,26 @@ const FORMS = {
     if (await pWrite('proposals', id, data)) { logAct(`${old ? 'memperbarui' : 'mencatat'} proposal untuk ${data.client}`); if (!old) ui.propSel = []; closeModal(); propRefresh(); toast(old ? 'Proposal diperbarui' : 'Proposal dicatat'); }
   },
   saveDaily(d, f){
-    if (!d.date || d.date < TODAY) { toast('Tanggal rencana tidak boleh sebelum hari ini.'); return; }
+    const byId = d.rid ? S.dailies.find(x => x.id === d.rid) : null;
+    if (d.rid && !canEditDaily(byId)) { toast('Laporan tidak ditemukan atau bukan milik Anda.'); return; }
+    if (!byId && (!d.date || d.date < TODAY)) { toast('Tanggal rencana tidak boleh sebelum hari ini.'); return; }
+    if (byId) d.date = byId.date;
     const rows = [...f.querySelectorAll('.d-row')].map(r => ({matterId:r.querySelector('.d-m').value, text:r.querySelector('.d-t').value.trim(), deadline:r.querySelector('.d-d').value})).filter(x => x.text);
     if (!rows.length) { toast('Isi minimal satu rencana kegiatan.'); return; }
     if (rows.some(x => !x.deadline)) { toast('Isi deadline untuk setiap kegiatan.'); return; }
-    const old = dailyOf(me.id, d.date); const now = new Date();
+    const old = byId || dailyOf(me.id, d.date); const now = new Date();
     const items = rows.map((x, k) => { const prev = old && old.items.find(o => o.text === x.text); return {id:uid('i'), ...x, status:prev ? prev.status : 'Rencana', note:prev ? prev.note : ''}; });
     const stamp = `${TODAY} ${pad(now.getHours())}:${pad(now.getMinutes())}`;
     if (old) { old.items = items; old.submittedAt = stamp; } else S.dailies.push({id:uid('r'), userId:me.id, date:d.date, submittedAt:stamp, items});
     logAct(`${old ? 'memperbarui' : 'mengirim'} laporan harian untuk ${fShort(d.date)} (${items.length} kegiatan)`, {view:'daily'});
     done(`Laporan harian untuk ${fLong(d.date)} ${old ? 'diperbarui' : 'terkirim'}`);
+  },
+  delDaily(d, f){
+    const r = S.dailies.find(x => x.id === f.dataset.id); if (!canDelDaily(r)) { toast('Anda tidak dapat menghapus laporan ini.'); return; }
+    S.dailies = S.dailies.filter(x => x.id !== r.id);
+    if (S.waNotes && S.waNotes[r.date] && !S.dailies.some(x => x.date === r.date)) delete S.waNotes[r.date];
+    logAct(`menghapus laporan harian ${r.userId === me.id ? '' : (user(r.userId)?.short || '') + ' '}untuk ${fShort(r.date)}`.replace('  ', ' '), {view:'daily', to:[r.userId], msg:`${me.short} menghapus laporan harian Anda untuk ${fShort(r.date)}`});
+    done(`Laporan harian untuk ${fLong(r.date)} dihapus`);
   },
   upload(d, f){
     const file = f.querySelector('#up-file').files[0];
@@ -4317,6 +4334,13 @@ const ACTS = {
     if (ok) { ui.propSel = ui.propSel.filter(x => x !== t.id); closeModal(); propRefresh(); toast('Jasa hukum dihapus dari daftar'); } },
   togglePw(d, el){ const i = document.getElementById('lg-pass'); const show = i.type === 'password'; i.type = show ? 'text' : 'password'; el.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'); el.style.color = show ? 'var(--accent)' : ''; i.focus(); },
   newDaily(d){ dailyForm(d.d); },
+  dEdit(d){ closeModal(); dailyForm(null, d.r); },
+  dRepDel(d){ const r = S.dailies.find(x => x.id === d.r); if (!canDelDaily(r)) return;
+    openModal('Hapus laporan harian?', `<form class="form" data-form="delDaily" data-id="${r.id}">
+      <div><div class="strong">${esc(user(r.userId)?.name || '')}</div><div class="sub">Laporan untuk ${fLong(r.date)} · ${r.items.length} kegiatan</div></div>
+      <div class="del-box"><b>Laporan ini beserta seluruh kegiatannya akan dihapus permanen.</b><ul>${r.items.slice(0, 6).map(i => `<li>${esc(i.text)}</li>`).join('')}${r.items.length > 6 ? `<li>dan ${r.items.length - 6} kegiatan lain</li>` : ''}</ul></div>
+      ${r.userId !== me.id ? `<div class="note">Laporan ini milik ${esc(user(r.userId)?.short || '')}. Yang bersangkutan akan menerima notifikasi.</div>` : ''}
+      <div class="form-foot"><button type="button" class="btn" data-act="closeModal">Batal</button><button class="btn danger" type="submit">${ic('trash')}Hapus laporan</button></div></form>`); },
   chatGo(d){ ui.chatCh = d.c; ui.chatOpen = true; if (ui.view !== 'chat') { ui.view = 'chat'; closeModal(); } render(); const t = document.getElementById('cm-text'); if (t && window.innerWidth > 880) t.focus(); },
   chatBack(){ ui.chatOpen = false; render(); },
   chatLinkToggle(){ ui.chatLink = !ui.chatLink; const r = document.getElementById('chat-link'); if (r) { r.hidden = !ui.chatLink; if (ui.chatLink) document.getElementById('cm-url').focus(); } },
