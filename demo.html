@@ -2134,9 +2134,11 @@ async function downloadQuota(cid, ym){
   const list = cid && cid !== 'all' ? rets.filter(c => c.id === cid) : rets;
   if (!list.length) { toast('Belum ada klien retainer untuk dilaporkan.'); return; }
   const slug = t => t.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 50);
-  try { await saveFile(`Laporan_Kuota_${list.length === 1 ? slug(list[0].name) : 'Semua_Klien'}_${ym}.pdf`, buildQuotaPDF(list, ym).output('blob')); }
+  try { await saveFile(fileName(TODAY, list.length === 1 ? list[0].name : 'Internal', `Laporan Kuota Retainer ${ymLabel(ym)}${list.length === 1 ? '' : ' - Semua Klien'}`, 'pdf'), buildQuotaPDF(list, ym).output('blob')); }
   catch (e) { toast('Laporan gagal dibuat: ' + (e && e.message ? e.message : 'kesalahan tidak diketahui')); }
 }
+/* Format nama file: tanggal-(BHP-Nama Klien/Internal) - Nama File.ext */
+const fileName = (date, party, name, ext) => `${date}-(BHP-${party || 'Internal'}) - ${name}.${ext}`.replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/ {2,}/g, ' ');
 async function saveFile(filename, blob){
   let dl = null;
   try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
@@ -2152,8 +2154,8 @@ async function saveFile(filename, blob){
 async function downloadReport(kind, id){
   if (!pdfReady()) { toast('Modul PDF belum termuat. Periksa koneksi lalu coba lagi.'); return; }
   try {
-    if (kind === 'one') { const m = matter(id); await saveFile(`Laporan_${m.title.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 50)}_${TODAY}.pdf`, buildMatterPDF(m).output('blob')); }
-    else { const list = trackList(); if (!list.length) { toast('Tidak ada perkara untuk dilaporkan.'); return; } await saveFile(`Laporan_Tracking_Perkara_${TODAY}.pdf`, buildSummaryPDF(list).output('blob')); }
+    if (kind === 'one') { const m = matter(id); await saveFile(fileName(TODAY, client(m.clientId).name, 'Laporan Perkembangan Perkara - ' + m.title.slice(0, 80), 'pdf'), buildMatterPDF(m).output('blob')); }
+    else { const list = trackList(); if (!list.length) { toast('Tidak ada perkara untuk dilaporkan.'); return; } await saveFile(fileName(TODAY, 'Internal', 'Laporan Ringkas Tracking Perkara', 'pdf'), buildSummaryPDF(list).output('blob')); }
   } catch (e) { toast('Laporan gagal dibuat: ' + (e && e.message ? e.message : 'kesalahan tidak diketahui')); }
 }
 
@@ -3710,7 +3712,7 @@ function buildWeeklyPDF(ids){
 }
 async function downloadWeekly(ids){
   if (!pdfReady()) { toast('Modul PDF belum termuat. Periksa koneksi lalu coba lagi.'); return; }
-  try { const name = ids.length === 1 ? ids[0] : 'lengkap'; await saveFile(`Laporan_Mingguan_${name}_${ui.wk}.pdf`, buildWeeklyPDF(ids).output('blob')); }
+  try { const x = weekCtx(ui.wk), one = ids.length === 1 ? REPORTS.find(r => r.id === ids[0]) : null; await saveFile(fileName(TODAY, 'Internal', `Laporan Mingguan ${x.label}${one ? ' - ' + one.name : ''}`, 'pdf'), buildWeeklyPDF(ids).output('blob')); }
   catch (e) { toast('Laporan gagal dibuat: ' + (e && e.message ? e.message : 'kesalahan tidak diketahui')); }
 }
 
@@ -4258,7 +4260,7 @@ const ACTS = {
       ['Pendaftaran Merek Contoh','CV Contoh Kreatif','HKI','','','2025-08-01','Selesai',a,'','2025-08-01','Pendaftaran','Permohonan merek didaftarkan ke DJKI','',''],
       ['Pendaftaran Merek Contoh','CV Contoh Kreatif','','','','','','','','2026-05-20','Selesai','Sertifikat merek terbit','','']];
     const csv = '\uFEFF' + rows.map(r => r.map(v => /[;"\n]/.test(v) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(';')).join('\r\n');
-    saveFile('Template_Perkara_Terdahulu.csv', new Blob([csv], {type:'text/csv;charset=utf-8'}));
+    saveFile(fileName(TODAY, 'Internal', 'Template Perkara Terdahulu', 'csv'), new Blob([csv], {type:'text/csv;charset=utf-8'}));
   },
   legParse(){ const t = (document.getElementById('leg-paste') || {}).value || ''; if (!t.trim()) { toast('Tempel tabel dulu, atau pilih file CSV.'); return; } legLoadText(t, ''); },
   legImport(){
@@ -4282,7 +4284,7 @@ const ACTS = {
   waOpen(d){ waOpen(d.d || ui.dDate || NEXT_WD); },
   waCalonReset(d, el){ const g = el.closest('.wa-grid'); const c = document.getElementById('wa-calon'); c.value = waCalon(); waCalonTouched = false; const n = (S.waNotes ||= {})[g.dataset.date]; if (n) n.calonEdit = false; waSync(g.dataset.date); toast(c.value ? 'Calon klien diisi ulang dari proposal terkirim' : 'Belum ada proposal berstatus Terkirim'); },
   async waCopy(){ const t = document.getElementById('wa-preview').value; try { await navigator.clipboard.writeText(t); toast('Teks laporan disalin. Tempel di WhatsApp.'); } catch (e) { const el = document.getElementById('wa-preview'); el.removeAttribute('readonly'); el.select(); document.execCommand('copy'); el.setAttribute('readonly', ''); toast('Teks laporan disalin'); } },
-  waDl(d){ const t = document.getElementById('wa-preview').value; saveFile(`Laporan_Harian_WA_${d.d}.txt`, new Blob([t], {type:'text/plain;charset=utf-8'})); },
+  waDl(d){ const t = document.getElementById('wa-preview').value; saveFile(fileName(d.d, 'Internal', 'Laporan Harian WhatsApp', 'txt'), new Blob([t], {type:'text/plain;charset=utf-8'})); },
   waSend(){ const o = waRead(); const t = document.getElementById('wa-preview').value; const u = (o.phone ? `https://wa.me/${o.phone}` : 'https://wa.me/') + '?text=' + encodeURIComponent(t); const w = window.open(u, '_blank', 'noopener'); if (!w) toast('Jendela WhatsApp diblokir browser. Gunakan Salin teks.'); },
   logout(){ store.del(SKEY); me = null; ui.navOpen = false; ui.loginUser = ''; render(); },
   fill(d){ ui.loginUser = d.u; ui.loginErr = ''; render(); const p = document.getElementById('lg-pass'); p.value = 'demo123'; document.getElementById('lg-user').value = d.u; p.focus(); },
