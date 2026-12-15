@@ -361,6 +361,7 @@ td .sub{margin-top:1px}
 .ev-sidang{background:var(--brass-soft);color:var(--brass)}
 .ev-rapat{background:var(--info-soft);color:var(--info)}
 .ev-tenggat{background:var(--bad-soft);color:var(--bad)}
+.ev-target{background:var(--accent-soft);color:var(--accent)}
 .ev-klien{background:var(--ok-soft);color:var(--ok)}
 .more{font-size:11px;color:var(--muted)}
 .legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted)}
@@ -926,6 +927,7 @@ body{background:var(--bg)}
 /* Tracking: agenda berikutnya */
 .tr-ag{margin-top:10px;padding-top:10px;border-top:1px dashed #e4e7ee}
 .ag-line{display:flex;gap:8px;align-items:flex-start;font-size:13px;line-height:1.45;margin-top:4px}.ag-line .ic{width:16px;height:16px;color:var(--accent);flex:none;margin-top:2px}
+.next-row{display:grid;grid-template-columns:minmax(0,1fr) 110px minmax(0,1fr);gap:8px;margin-top:8px}@media (max-width:640px){.next-row{grid-template-columns:1fr 1fr}.next-row select{grid-column:1/-1}}
 .ag-row{display:grid;grid-template-columns:110px 150px 100px minmax(0,1fr);gap:8px}
 @media (max-width:640px){.ag-row{grid-template-columns:1fr 1fr}.ag-row input[name=agTitle]{grid-column:1/-1}}
 /* Atur fitur */
@@ -1236,6 +1238,12 @@ const myMatters = () => S.matters;
 const teamMatters = () => me.role === 'associate' ? S.matters.filter(m => m.team.includes(me.id) || proposedFor(m, me.id)) : S.matters;
 const visIds = () => new Set(myMatters().map(m => m.id));
 const evVisible = () => { const v = visIds(); return S.events.filter(e => !e.matterId || v.has(e.matterId)); };
+/* Kalender + target langkah selanjutnya dari tracking yang belum dijadikan agenda */
+const calItems = () => { const v = visIds(); const steps = S.matters.filter(m => m.status !== 'Selesai' && v.has(m.id)).map(m => { const l = latest(m);
+  return l && l.next && l.nextDate && !(l.evId && S.events.some(e => e.id === l.evId)) ? {id:'step-' + m.id, date:l.nextDate, time:l.nextTime || '23:59', type:'Target', title:l.next, matterId:m.id, location:'', step:true} : null; }).filter(Boolean);
+  return [...evVisible(), ...steps]; };
+const linkedUpd = ev => { for (const m of S.matters) { const u = (m.updates || []).find(x => x.evId === ev.id); if (u) return {m, u}; } return null; };
+const canEditEvent = e => me.role === 'ma' || (me.role !== 'mp' && (!e.matterId || canUpdate(matter(e.matterId) || {})));
 const byDue = (a,b) => a.due.localeCompare(b.due);
 const byDT = (a,b) => (a.date + a.time).localeCompare(b.date + b.time);
 const sum = (arr, f) => arr.reduce((s,x) => s + f(x), 0);
@@ -1567,7 +1575,7 @@ function taskList(list, showWho){
 function agendaList(list){
   if (!list.length) return empty('Tidak ada agenda terjadwal.');
   return `<div class="list">${list.map(e => { const m = e.matterId ? matter(e.matterId) : null; const d = parse(e.date);
-    return `<div class="li"><div class="datebox ${e.date === TODAY ? 'today' : ''}"><b>${d.getDate()}</b><span>${d.toLocaleDateString('id-ID',{month:'short'})}</span></div><div class="li-main"><div class="li-title">${esc(e.title)}</div><div class="li-sub"><span class="num">${e.time === '23:59' ? 'Batas hari ini' : e.time + ' WIB'}</span>${e.location ? `<span>· ${esc(e.location)}</span>` : ''}${m ? `<span>· ${esc(m.title)}</span>` : ''}</div></div><div class="li-side">${pill(e.type)}</div></div>`; }).join('')}</div>`;
+    return `<div class="li click" style="cursor:pointer" ${e.step ? `data-act="openTrack" data-id="${e.matterId}"` : `data-act="openEvent" data-id="${e.id}"`}><div class="datebox ${e.date === TODAY ? 'today' : ''}"><b>${d.getDate()}</b><span>${d.toLocaleDateString('id-ID',{month:'short'})}</span></div><div class="li-main"><div class="li-title">${esc(e.title)}</div><div class="li-sub"><span class="num">${e.time === '23:59' ? 'Batas hari ini' : e.time + ' WIB'}</span>${e.location ? `<span>· ${esc(e.location)}</span>` : ''}${m ? `<span>· ${esc(m.title)}</span>` : ''}${e.step ? '<span>· dari tracking perkara</span>' : linkedUpd(e) ? '<span>· tersinkron dengan tracking</span>' : ''}</div></div><div class="li-side">${e.step ? '<span class="pill acc">Target langkah</span>' : pill(e.type)}</div></div>`; }).join('')}</div>`;
 }
 function nextAgenda(mid){
   const e = S.events.filter(x => x.matterId === mid && x.date >= TODAY).sort(byDT)[0];
@@ -1776,9 +1784,11 @@ function trackCard(m, idx){
       ${hold && m.hold ? holdNote(m) : ''}
     </div>
     <div class="tr-c">
-      <div class="lbl">Langkah selanjutnya</div>
-      ${l && l.next ? `<div class="tr-next">${esc(l.next)}</div>${l.nextDate ? `<div>${dueChip(l.nextDate, !open)}</div>` : ''}` : `<div class="sub">${open ? 'Belum ditentukan' : 'Perkara selesai'}</div>`}
-      ${(() => { const ag = nextEvent(m); return `<div class="tr-ag"><div class="lbl">Agenda berikutnya</div>${ag ? `<div class="ag-line">${ic('calendar')}<span><b>${fLong(ag.date)}${ag.time ? ', ' + ag.time + ' WIB' : ''}</b><br>${esc(ag.type)}: ${esc(ag.title)}${daysFrom(ag.date) <= 1 ? ` <span class="pill ${daysFrom(ag.date) === 0 ? 'bad' : 'warn'}">${daysFrom(ag.date) === 0 ? 'Hari ini' : 'Besok'}</span>` : ''}</span></div>` : `<div class="sub">Belum dijadwalkan</div>`}</div>`; })()}
+      <div class="lbl">Langkah & agenda selanjutnya</div>
+      ${(() => { const {step, agenda} = nextPlan(m);
+        const st = step ? `<div class="tr-next">${esc(step.text)}</div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">${step.type ? `<span class="pill acc">${esc(step.type)}</span>` : ''}${step.date ? dueChip(step.date, !open) : ''}${step.time ? `<span class="sub">${esc(step.time)} WIB</span>` : ''}</div>` : '';
+        const ag = agenda ? `<div class="ag-line" ${step ? 'style="margin-top:8px"' : ''}>${ic('calendar')}<span><b>${fLong(agenda.date)}${agenda.time && agenda.time !== '23:59' ? ', ' + agenda.time + ' WIB' : ''}</b><br>${esc(agenda.type)}: ${esc(agenda.title)}${daysFrom(agenda.date) <= 1 ? ` <span class="pill ${daysFrom(agenda.date) === 0 ? 'bad' : 'warn'}">${daysFrom(agenda.date) === 0 ? 'Hari ini' : 'Besok'}</span>` : ''}</span></div>` : '';
+        return st + ag || `<div class="sub">${open ? 'Belum ditentukan' : 'Perkara selesai'}</div>`; })()}
       <div class="tr-acts"><span class="sub">${(m.updates || []).length} catatan</span><div class="acts">${btn('Riwayat', 'openTrack', {id:m.id})}${canUpdate(m) && open ? btn(ic('plus') + 'Update', 'openTrack', {id:m.id, f:'1'}) : ''}${btn(ic('download') + 'PDF', 'reportOne', {id:m.id}, 'primary')}</div></div>
     </div>
   </article>`;
@@ -1801,6 +1811,27 @@ VIEWS.tracking = () => {
     <span class="grow"></span><button class="btn" data-act="reportAll">${ic('download')}Unduh laporan ringkas (${list.length})</button></div>
   ${list.length ? `<div class="track-list">${list.map((m, i) => trackCard(m, i)).join('')}</div>` : `<section class="panel">${empty('Tidak ada perkara yang cocok dengan filter.')}</section>`}`;
 };
+function nextCheck(d, u){
+  if (d.agType && !d.nextDate) { toast('Isi tanggal agar langkah masuk ke kalender.'); return false; }
+  const ev = u && u.evId ? S.events.find(e => e.id === u.evId) : null;
+  if (d.agType && d.nextDate < TODAY && !(ev && ev.date === d.nextDate)) { toast('Tanggal agenda kalender tidak boleh sebelum hari ini.'); return false; }
+  if (d.agType && !(d.next || '').trim()) { toast('Isi uraian langkah selanjutnya.'); return false; }
+  return true;
+}
+function applyNext(m, u, d){
+  Object.assign(u, {next:(d.next || '').trim(), nextDate:d.nextDate || '', nextTime:d.nextTime || '', agType:d.agType || ''});
+  const ev = u.evId ? S.events.find(e => e.id === u.evId) : null;
+  if (u.agType && u.nextDate) {
+    const data = {date:u.nextDate, time:u.nextTime || (u.agType === 'Tenggat' ? '23:59' : '09:00'), type:u.agType, title:u.next, matterId:m.id};
+    if (ev) Object.assign(ev, data); else { const e = {id:uid('e'), location:'', ...data}; S.events.push(e); u.evId = e.id; }
+  } else if (ev) { S.events = S.events.filter(e => e.id !== ev.id); delete u.evId; }
+}
+function nextFields(m, u){
+  u = u || {}; const ev = u.evId ? S.events.find(e => e.id === u.evId) : null;
+  return `<div class="field"><label for="up-next">Langkah & agenda selanjutnya</label><input id="up-next" name="next" placeholder="mis. Hadiri sidang pembuktian saksi" value="${esc(u.next || '')}">
+    <div class="next-row"><input name="nextDate" type="date" aria-label="Tanggal target" value="${esc(u.nextDate || '')}"><input name="nextTime" type="time" aria-label="Jam (opsional)" value="${esc(u.nextTime || (ev && ev.time !== '23:59' ? ev.time : ''))}"><select name="agType" aria-label="Masukkan ke kalender sebagai"><option value="">Tidak masuk kalender</option>${['Sidang','Rapat','Klien','Tenggat'].map(t => `<option ${u.agType === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+    <span class="hint">Tanggal adalah target. Jam boleh dikosongkan. Pilih jenis agenda (Sidang, Rapat, Klien, Tenggat) agar langkah ini juga masuk ke Kalender & Sidang.${m && !u.id ? (() => { const ag = nextEvent(m); return ag ? ` Agenda terdekat saat ini: ${esc(ag.type)} ${fDate(ag.date)}.` : ''; })() : ''}</span></div>`;
+}
 function openTrack(id, focusForm){
   const m = matter(id); const c = client(m.clientId); const ups = sortedUpdates(m); const open = m.status !== 'Selesai';
   openModal('Tracking perkara', `
@@ -1811,13 +1842,11 @@ function openTrack(id, focusForm){
       <div class="form-row"><div class="field"><label for="up-date">Tanggal</label><input id="up-date" name="date" type="date" value="${TODAY}" max="${TODAY}" required></div>
       <div class="field"><label for="up-status">Status penanganan</label><input id="up-status" name="status" list="stage-list" required placeholder="mis. Pembuktian"><datalist id="stage-list">${STAGES.map(x => `<option value="${x}"></option>`).join('')}</datalist></div></div>
       <div class="field"><label for="up-desc">Uraian</label><textarea id="up-desc" name="desc" required placeholder="Apa yang sudah dilakukan dan hasilnya"></textarea></div>
-      <div class="form-row"><div class="field"><label for="up-next">Langkah selanjutnya</label><input id="up-next" name="next" placeholder="mis. Hadiri sidang kesimpulan"></div>
-      <div class="field"><label for="up-nextd">Target tanggal</label><input id="up-nextd" name="nextDate" type="date"></div></div>
-      <div class="field"><label>Agenda berikutnya (opsional)</label><div class="ag-row"><select name="agType" aria-label="Jenis agenda"><option>Sidang</option><option>Rapat</option><option>Klien</option><option>Tenggat</option></select><input name="agDate" type="date" min="${TODAY}" aria-label="Tanggal agenda"><input name="agTime" type="time" value="09:00" aria-label="Jam agenda"><input name="agTitle" placeholder="mis. Sidang pembuktian saksi" aria-label="Judul agenda"></div><span class="hint">Isi tanggal agar agenda masuk ke Kalender & Sidang dan tampil di Tracking. ${(() => { const ag = nextEvent(m); return ag ? `Agenda terdekat saat ini: ${esc(ag.type)} ${fDate(ag.date)}.` : 'Belum ada agenda terjadwal.'; })()}</span></div>
+      ${nextFields(m)}
       <div class="form-foot" style="padding-top:0"><button class="btn primary" type="submit">Simpan update</button></div>
     </form>` : ''}
     <div class="section-t" style="display:flex;justify-content:space-between;align-items:center">Riwayat penanganan (${ups.length})${btn(ic('download') + 'Unduh laporan PDF', 'reportOne', {id}, 'primary')}</div>
-    <div class="boxed" style="padding:0 16px">${ups.length ? `<div class="tl">${ups.map((u, i) => `<div class="tl-i"><div class="tl-d">${fDate(u.date)}${i === 0 ? '<div><span class="pill acc" style="margin-top:4px">Terkini</span></div>' : ''}</div><div class="tl-b"><b>${esc(u.status)}</b><div>${esc(u.desc)}</div>${u.next ? `<div class="nextline"><span><span class="lbl">Selanjutnya</span> ${esc(u.next)}</span>${u.nextDate ? (i === 0 ? dueChip(u.nextDate, !open) : `<span class="due">${ic('clock')}${fShort(u.nextDate)}</span>`) : ''}</div>` : ''}<div class="tl-meta"><span class="sub">Dicatat oleh ${esc(user(u.by)?.short || '-')}</span>${canDelUpdate(m, u) ? `<button class="btn sm ghost danger" data-act="askDelUpdate" data-id="${id}" data-u="${u.id}">${ic('trash')}Hapus</button>` : ''}</div></div></div>`).join('')}</div>` : empty('Belum ada catatan penanganan.')}</div>
+    <div class="boxed" style="padding:0 16px">${ups.length ? `<div class="tl">${ups.map((u, i) => `<div class="tl-i"><div class="tl-d">${fDate(u.date)}${i === 0 ? '<div><span class="pill acc" style="margin-top:4px">Terkini</span></div>' : ''}</div><div class="tl-b"><b>${esc(u.status)}</b><div>${esc(u.desc)}</div>${u.next ? `<div class="nextline"><span><span class="lbl">Selanjutnya</span> ${u.agType ? `<span class="pill acc">${esc(u.agType)}</span> ` : ''}${esc(u.next)}${u.nextTime ? ` · ${esc(u.nextTime)} WIB` : ''}</span>${u.nextDate ? (i === 0 ? dueChip(u.nextDate, !open) : `<span class="due">${ic('clock')}${fShort(u.nextDate)}</span>`) : ''}</div>` : ''}<div class="tl-meta"><span class="sub">Dicatat oleh ${esc(user(u.by)?.short || '-')}</span>${canDelUpdate(m, u) ? `<span style="display:flex;gap:4px"><button class="btn sm ghost" data-act="editUpdate" data-id="${id}" data-u="${u.id}">${ic('edit')}Ubah</button><button class="btn sm ghost danger" data-act="askDelUpdate" data-id="${id}" data-u="${u.id}">${ic('trash')}Hapus</button></span>` : ''}</div></div></div>`).join('')}</div>` : empty('Belum ada catatan penanganan.')}</div>
   `, true);
   if (focusForm) { const el = document.getElementById('up-status'); if (el) el.focus(); }
 }
@@ -1971,7 +2000,7 @@ function pdfReady(){ return window.jspdf && window.jspdf.jsPDF && window.jspdf.j
 /* Keterangan cetak: siapa yang mencetak dari sistem, tanggal, dan jam (WIB) */
 const printedAt = () => { const d = new Date(), o = {timeZone:'Asia/Jakarta'};
   return `${d.toLocaleDateString('id-ID', {...o, day:'numeric', month:'long', year:'numeric'})}, pukul ${d.toLocaleTimeString('id-ID', {...o, hour:'2-digit', minute:'2-digit', hour12:false}).replace(':', '.')} WIB`; };
-const printBy = () => `${(me.name || '').split(',')[0].trim()} (${ROLE[me.role]})`;
+const printBy = () => (me.name || '').split(',')[0].trim();
 const printMeta = () => `Dicetak dari sistem oleh ${printBy()} pada ${printedAt()}`;
 function pdfNew(orientation){ const doc = new window.jspdf.jsPDF({orientation: orientation || 'portrait', unit:'mm', format:'a4'}); doc.setTextColor(...INK); doc.setDrawColor(...INK); return doc; }
 const pdfText = t => String(t ?? '').replace(/[≤]/g,'<=').replace(/[≥]/g,'>=').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[^\x00-\xFF–—€]/g,'');
@@ -2031,20 +2060,22 @@ function buildMatterPDF(m){
   let y = bHead(doc, 'LAPORAN PERKARA', 'Laporan Perkembangan Perkara', m.title + ' - ' + c.name, printMeta(), 'Rahasia');
   const late = l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0; const ag = nextEvent(m);
   y = bTiles(doc, y, [['Status perkara', m.status, m.caseNo || m.area, 'gold'], ['PIC Utama', pm, ps !== '-' ? 'Pendamping: ' + ps : 'Tanpa pendamping'],
-    ['Langkah berikutnya', l && l.nextDate ? fDate(l.nextDate) : '-', late ? `Terlambat ${-daysFrom(l.nextDate)} hari` : (l && l.next ? 'Target penyelesaian' : 'Belum ditentukan'), late ? 'bad' : ''],
-    ['Agenda berikutnya', ag ? fDate(ag.date) : '-', ag ? `${ag.type}${ag.time ? ', ' + ag.time + ' WIB' : ''}` : 'Belum dijadwalkan']], 4);
+    (() => { const {step, agenda} = nextPlan(m); const dt = step && step.date ? step.date : agenda ? agenda.date : '';
+      return ['Langkah & agenda selanjutnya', dt ? fDate(dt) : '-', late ? `Terlambat ${-daysFrom(l.nextDate)} hari` : step ? (step.type || 'Target penyelesaian') + (step.time ? ', ' + step.time + ' WIB' : '') : agenda ? agenda.type : 'Belum ditentukan', late ? 'bad' : '']; })()], 3);
   y = wHeading(doc, y, 1, 'Informasi perkara');
   y = bCard(doc, y, [['Klien', c.name], ['Kategori klien', c.engagement], ['Bidang', m.area || '-'], ['Nomor perkara', m.caseNo || 'Non-litigasi'], ['Pihak lawan', m.lawan || '-'], ['Tanggal dibuka', fDate(m.opened)], ['PIC Utama', pm], ['PIC Pendamping', ps],
     ['Status perkara', m.status + (HOLD(m) && m.hold ? ` sejak ${fDate(m.hold.since)}. Alasan: ${m.hold.reason}${m.hold.until ? ' Perkiraan dilanjutkan ' + fDate(m.hold.until) + '.' : ''}` : ''), HOLD(m) ? GOLD : m.status === 'Selesai' ? OKC : NAVY, true]]);
   y = wHeading(doc, y, 2, 'Status penanganan terkini');
   y = l ? wKv(doc, y, [['Tanggal', fLong(l.date)], ['Status', l.status], ['Uraian', l.desc]]) : pdfPara(doc, y, 'Belum ada catatan penanganan untuk perkara ini.');
-  y = wHeading(doc, y, 3, 'Langkah selanjutnya');
+  y = wHeading(doc, y, 3, 'Langkah dan agenda selanjutnya');
   const nd = l && l.nextDate ? fLong(l.nextDate) + (late ? `  (terlambat ${-daysFrom(l.nextDate)} hari)` : '') : '-';
-  y = wKv(doc, y, [['Langkah', (l && l.next) || (m.status === 'Selesai' ? 'Perkara telah selesai' : 'Belum ditentukan')], ['Target tanggal', nd], ['Penanggung jawab', pm + (ps !== '-' ? ', didampingi ' + ps : '')], ['Agenda berikutnya', ag ? `${ag.type}: ${ag.title}, ${fLong(ag.date)}${ag.time ? ' pukul ' + ag.time + ' WIB' : ''}${ag.location ? ' di ' + ag.location : ''}` : 'Belum dijadwalkan']]);
+  { const {agenda} = nextPlan(m);
+  y = wKv(doc, y, [['Langkah', (l && l.next) || (m.status === 'Selesai' ? 'Perkara telah selesai' : 'Belum ditentukan')], ...(l && l.agType ? [['Jenis agenda', l.agType + ' (tercatat di kalender)']] : []), ['Target tanggal', nd + (l && l.nextTime ? `, pukul ${l.nextTime} WIB` : '')], ['Penanggung jawab', pm + (ps !== '-' ? ', didampingi ' + ps : '')],
+    ...(agenda ? [['Agenda lain di kalender', `${agenda.type}: ${agenda.title}, ${fLong(agenda.date)}${agenda.time && agenda.time !== '23:59' ? ' pukul ' + agenda.time + ' WIB' : ''}${agenda.location ? ' di ' + agenda.location : ''}`]] : [])]); }
   y = wHeading(doc, wNeed(doc, y, 45), 4, 'Riwayat penanganan');
   y = pdfPara(doc, y, ups.length ? `${ups.length} catatan penanganan, diurutkan dari yang paling awal.` : 'Belum ada catatan penanganan.', 9.5);
-  if (ups.length) y = tbl(doc, y, ['Tanggal','Status','Uraian','Langkah selanjutnya','Dicatat oleh'],
-    ups.slice().reverse().map(u => [fDate(u.date), u.status, u.desc, (u.next || '-') + (u.nextDate ? '\nTarget: ' + fDate(u.nextDate) : ''), user(u.by)?.short || '-']),
+  if (ups.length) y = tbl(doc, y, ['Tanggal','Status','Uraian','Langkah & agenda selanjutnya','Dicatat oleh'],
+    ups.slice().reverse().map(u => [fDate(u.date), u.status, u.desc, (u.agType ? u.agType + ': ' : '') + (u.next || '-') + (u.nextDate ? '\nTarget: ' + fDate(u.nextDate) + (u.nextTime ? ', ' + u.nextTime + ' WIB' : '') : ''), user(u.by)?.short || '-']),
     {0:{cellWidth:22}, 1:{cellWidth:28}, 3:{cellWidth:44}, 4:{cellWidth:26}});
   if (c.engagement === 'Retainer' && c.retainer) {
     y = wHeading(doc, wNeed(doc, y, 50), 5, 'Pemakaian kuota retainer ' + ymLabel(CUR_YM));
@@ -2060,11 +2091,11 @@ function buildSummaryPDF(list){
   const lates = list.filter(m => { const l = latest(m); return l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0; }).length;
   const soon = list.filter(m => { const l = latest(m); return l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) >= 0 && daysFrom(l.nextDate) <= 7; }).length;
   y = bTiles(doc, y, [['Jumlah perkara', String(list.length), 'Sesuai filter', 'gold'], ['Langkah 7 hari ke depan', String(soon), 'Perlu dikerjakan segera'], ['Langkah terlambat', String(lates), lates ? 'Perlu ditindaklanjuti' : 'Semua sesuai target', lates ? 'bad' : ''], ['On hold', String(list.filter(HOLD).length), 'Penanganan ditunda']], 4);
-  tbl(doc, y, ['Perkara','Klien','PIC','Status penanganan terkini','Langkah selanjutnya','Agenda berikutnya'],
+  tbl(doc, y, ['Perkara','Klien','PIC','Status penanganan terkini','Langkah & agenda selanjutnya'],
     list.map(m => { const c = client(m.clientId), l = latest(m); const late = l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0;
       return [`${m.title}\nStatus: ${m.status}`, `${c.name}\n(${c.engagement})`, `Utama: ${user(m.picMain)?.short || '-'}\nPendamping: ${(m.picSupport || []).map(id => user(id)?.short).join(', ') || '-'}`,
-        l ? `${fDate(l.date)} - ${l.status}\n${l.desc}` : 'Belum ada catatan', l && l.next ? `${l.next}\nTarget: ${l.nextDate ? fDate(l.nextDate) : '-'}${late ? ' (TERLAMBAT)' : ''}` : '-', agendaText(nextEvent(m))]; }),
-    {0:{cellWidth:46}, 1:{cellWidth:36}, 2:{cellWidth:38}, 4:{cellWidth:48}, 5:{cellWidth:38}});
+        l ? `${fDate(l.date)} - ${l.status}\n${l.desc}` : 'Belum ada catatan', planText(m)]; }),
+    {0:{cellWidth:48}, 1:{cellWidth:38}, 2:{cellWidth:40}, 4:{cellWidth:70}});
   bFinish(doc, 'Laporan Ringkas Tracking Perkara', 'Rahasia');
   return doc;
 }
@@ -2229,15 +2260,15 @@ VIEWS.calendar = () => {
   const y = base.getFullYear(), mo = base.getMonth();
   const first = new Date(y, mo, 1); const start = (first.getDay()+6) % 7; const dim = new Date(y, mo+1, 0).getDate();
   const cells = Math.ceil((start + dim) / 7) * 7;
-  const evs = evVisible();
+  const evs = calItems();
   let html = '';
   for (let i = 0; i < cells; i++) { const d = new Date(y, mo, 1 - start + i); const s = iso(d); const de = evs.filter(e => e.date === s).sort(byDT);
     html += `<button class="cal-cell ${d.getMonth() !== mo ? 'out' : ''} ${s === TODAY ? 'today' : ''} ${s === ui.calSel ? 'sel' : ''}" data-act="pickDay" data-d="${s}" aria-label="${fLong(s)}, ${de.length} agenda"><span class="cal-n">${d.getDate()}</span><span class="cal-evs">${de.slice(0,2).map(e => `<span class="ev ev-${e.type.toLowerCase()}">${e.time === '23:59' ? '' : e.time + ' '}${esc(e.title)}</span>`).join('')}${de.length > 2 ? `<span class="more">+${de.length-2} lainnya</span>` : ''}</span></button>`; }
   const sel = evs.filter(e => e.date === ui.calSel).sort(byDT);
   const up = evs.filter(e => e.date >= TODAY && daysFrom(e.date) <= 14).sort(byDT);
   return `<div class="toolbar"><button class="icon-btn" data-act="calMove" data-n="-1" aria-label="Bulan sebelumnya">${ic('left')}</button><h2 style="font-size:18px;min-width:150px;text-align:center">${first.toLocaleDateString('id-ID',{month:'long',year:'numeric'})}</h2><button class="icon-btn" data-act="calMove" data-n="1" aria-label="Bulan berikutnya">${ic('right')}</button><button class="btn sm" data-act="calToday">Hari ini</button>
-    <div class="legend"><span><i style="background:var(--brass)"></i>Sidang</span><span><i style="background:var(--info)"></i>Rapat</span><span><i style="background:var(--bad)"></i>Tenggat</span><span><i style="background:var(--ok)"></i>Klien</span></div>
-    <span class="grow"></span>${me.role === 'ma' ? `<button class="btn primary" data-act="newEvent">${ic('plus')}Agenda baru</button>` : ''}</div>
+    <div class="legend"><span><i style="background:var(--brass)"></i>Sidang</span><span><i style="background:var(--info)"></i>Rapat</span><span><i style="background:var(--bad)"></i>Tenggat</span><span><i style="background:var(--ok)"></i>Klien</span><span><i style="background:var(--accent)"></i>Target langkah (tracking)</span></div>
+    <span class="grow"></span>${me.role !== 'mp' ? `<button class="btn primary" data-act="newEvent">${ic('plus')}Agenda baru</button>` : ''}</div>
   <div class="grid-2">
     <section class="panel"><div class="cal-head">${['Sen','Sel','Rab','Kam','Jum','Sab','Min'].map(d => `<div>${d}</div>`).join('')}</div><div class="cal">${html}</div></section>
     <div style="display:flex;flex-direction:column;gap:16px;min-width:0">
@@ -3613,6 +3644,20 @@ const wKv = (doc, y, rows) => { doc.autoTable({...WTBL(), alternateRowStyles:{},
 const INVC = {0:{cellWidth:35, fontSize:7.4}, 1:{cellWidth:26}, 3:{cellWidth:17}, 4:{cellWidth:17}, 5:{halign:'right', cellWidth:27, fontSize:8.2}, 6:{cellWidth:22}};
 const invRow = i => [i.no, client(i.clientId).name, (i.matterId ? matter(i.matterId)?.title + ' - ' : '') + (i.basis || ''), fDate(i.issued), fDate(i.due), rp(i.amount)];
 const nextEvent = m => S.events.filter(e => e.matterId === m.id && e.date >= TODAY).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0] || null;
+/* Langkah dan agenda selanjutnya digabung menjadi satu */
+function nextPlan(m){
+  const l = latest(m), open = m.status !== 'Selesai', ev = nextEvent(m);
+  const step = l && l.next ? {text:l.next, date:l.nextDate || '', time:l.nextTime || '', type:l.agType || '', late:open && !!l.nextDate && daysFrom(l.nextDate) < 0} : null;
+  const agenda = ev && !(l && l.evId === ev.id) && !(step && step.date === ev.date && ev.title === step.text) ? ev : null;
+  return {step, agenda, open};
+}
+const evWhen = e => `${fDate(e.date)}${e.time && e.time !== '23:59' ? ', ' + e.time + ' WIB' : ''}`;
+function planText(m){
+  const {step, agenda, open} = nextPlan(m); const L = [];
+  if (step) L.push(`${step.text}\n${step.type ? step.type + ' - ' : ''}Target ${step.date ? fDate(step.date) : '-'}${step.time ? ', ' + step.time + ' WIB' : ''}${step.late ? ' (TERLAMBAT)' : ''}`);
+  if (agenda) L.push(`${agenda.type}: ${agenda.title}\n${evWhen(agenda)}`);
+  return L.join('\n\n') || (open ? 'Belum ditentukan' : 'Perkara selesai');
+}
 const agendaText = e => e ? `${e.type}: ${e.title}\n${fLong(e.date)}${e.time ? ', ' + e.time + ' WIB' : ''}` : 'Belum dijadwalkan';
 function weekNew(x){
   if (x.__nb) return x.__nb;
@@ -3647,13 +3692,13 @@ const WSEC = {
     return ex.notes.length ? tbl(doc, y, ['Jenis','Hal','Keterangan','Penanggung jawab'], ex.notes, {0:{cellWidth:24}, 1:{cellWidth:52}, 3:{cellWidth:32}}) : y;
   },
   progress(doc, x, y){
-    y = pdfPara(doc, y, `Ada ${x.active.length} perkara yang sedang berjalan. ${x.updated.length} perkara mendapat perkembangan baru selama ${x.label}. Untuk setiap perkara dicantumkan perkembangan minggu ini, posisi terakhir, langkah selanjutnya, dan agenda terdekat.`);
-    y = tbl(doc, y, ['Perkara dan PIC','Perkembangan minggu ini','Langkah selanjutnya','Agenda berikutnya'],
-      x.upd.map(({m, ups}) => { const l = latest(m); const late = l && l.nextDate && l.nextDate < TODAY; const ag = nextEvent(m);
+    y = pdfPara(doc, y, `Ada ${x.active.length} perkara yang sedang berjalan. ${x.updated.length} perkara mendapat perkembangan baru selama ${x.label}. Untuk setiap perkara dicantumkan perkembangan minggu ini, posisi terakhir, langkah selanjutnya, yang digabung dengan agenda terdekat.`);
+    y = tbl(doc, y, ['Perkara dan PIC','Perkembangan minggu ini','Langkah & agenda selanjutnya'],
+      x.upd.map(({m, ups}) => { const l = latest(m); const late = l && l.nextDate && l.nextDate < TODAY;
         return [`${m.title}\n${client(m.clientId).name}\nPIC: ${user(m.picMain)?.short || '-'}${(m.picSupport || []).length ? ' / ' + names(m.picSupport) : ''}`,
           ups.length ? ups.slice().reverse().map(u => `${fDate(u.date)} - ${u.status}: ${u.desc}`).join('\n\n') : `Tidak ada perkembangan baru. Posisi terakhir: ${l ? l.status + ' (' + fDate(l.date) + ')' : '-'}.`,
-          l && l.next ? `${l.next}\nTarget ${l.nextDate ? fDate(l.nextDate) : '-'}${late ? ' (terlambat)' : ''}` : '-', agendaText(ag)]; }),
-      {0:{cellWidth:46}, 2:{cellWidth:40}, 3:{cellWidth:36}});
+          planText(m)]; }),
+      {0:{cellWidth:48}, 2:{cellWidth:58}});
     if (x.held.length) { y = wSub(doc, y, 'Perkara yang sedang on hold'); y = tbl(doc, y, ['Perkara','Alasan','Sejak','Perkiraan dilanjutkan'], x.held.map(m => [`${m.title}\n${client(m.clientId).name}`, m.hold ? m.hold.reason : '-', m.hold ? fDate(m.hold.since) : '-', m.hold && m.hold.until ? fDate(m.hold.until) : 'Belum ditentukan']), {0:{cellWidth:62}, 2:{cellWidth:24}, 3:{cellWidth:32}}); }
     return y;
   },
@@ -3876,7 +3921,28 @@ const OPEN = {
       <div class="field"><label for="nt-prio">Prioritas</label><select id="nt-prio" name="priority"><option>Tinggi</option><option selected>Sedang</option><option>Rendah</option></select></div>
       ${foot('Simpan tugas')}</form>`);
   },
-  newEvent(){
+  openEvent(d){
+    const e = S.events.find(x => x.id === d.id); if (!e) return; const m = e.matterId ? matter(e.matterId) : null; const lk = linkedUpd(e);
+    openModal(e.title, `<div class="kv"><div><span>Jenis</span><b>${pill(e.type)}</b></div><div><span>Tanggal</span><b>${fLong(e.date)}</b></div><div><span>Jam</span><b>${e.time === '23:59' ? 'Batas hari itu' : e.time + ' WIB'}</b></div><div><span>Lokasi</span><b>${esc(e.location || '-')}</b></div>${m ? `<div><span>Perkara</span><b>${esc(m.title)}</b></div>` : ''}</div>
+      ${lk ? `<div class="note" style="margin-top:12px">Agenda ini tersinkron dengan tracking perkara: langkah selanjutnya dari catatan <b>${fDate(lk.u.date)} · ${esc(lk.u.status)}</b>. Perubahan tanggal, jam, jenis, atau judul di sini ikut memperbarui tracking, dan sebaliknya.</div>` : m ? `<div class="note" style="margin-top:12px">Agenda ini tampil di Tracking Perkara pada bagian Langkah & agenda selanjutnya.</div>` : ''}
+      <div class="form-foot">${m ? btn(ic('pulse') + 'Buka tracking', 'openTrack', {id:m.id}) : ''}${canEditEvent(e) ? btn(ic('trash') + 'Hapus', 'delEvent', {id:e.id}, 'danger') + btn(ic('edit') + 'Ubah agenda', 'newEvent', {id:e.id}, 'primary') : ''}</div>`);
+  },
+  delEvent(d){
+    const e = S.events.find(x => x.id === d.id); if (!e || !canEditEvent(e)) return;
+    openModal('Hapus agenda?', `<form class="form" data-form="delEvent" data-id="${e.id}"><div class="del-box"><b>${esc(e.title)}</b><div>${fLong(e.date)}${e.time !== '23:59' ? ', ' + e.time + ' WIB' : ''}</div></div>
+      <div class="note">${linkedUpd(e) ? 'Agenda ini tersinkron dengan tracking. Langkah selanjutnya tetap ada di tracking sebagai target, hanya tidak lagi masuk kalender.' : 'Agenda dihapus dari kalender dan tracking perkara.'}</div>
+      <div class="form-foot"><button type="button" class="btn" data-act="openEvent" data-id="${e.id}">Batal</button><button class="btn danger" type="submit">${ic('trash')}Hapus agenda</button></div></form>`);
+  },
+  newEvent(d){
+    const e = d && d.id ? S.events.find(x => x.id === d.id) : null;
+    if (e) { openModal('Ubah agenda', `<form class="form" data-form="newEvent" data-id="${e.id}">
+      <div class="field"><label for="ne-title">Judul</label><input id="ne-title" name="title" required value="${esc(e.title)}"></div>
+      <div class="form-row"><div class="field"><label for="ne-type">Jenis</label><select id="ne-type" name="type">${['Sidang','Rapat','Tenggat','Klien'].map(t => `<option ${t === e.type ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
+      <div class="field"><label for="ne-matter">Perkara</label><select id="ne-matter" name="matterId"><option value="">Internal (tanpa perkara)</option>${matterOptions(S.matters.filter(m => m.status !== 'Selesai' || m.id === e.matterId), e.matterId)}</select></div></div>
+      <div class="form-row"><div class="field"><label for="ne-date">Tanggal</label><input id="ne-date" type="date" name="date" value="${e.date}" required></div><div class="field"><label for="ne-time">Jam (WIB)</label><input id="ne-time" type="time" name="time" value="${e.time === '23:59' ? '' : e.time}"></div></div>
+      <div class="field"><label for="ne-loc">Lokasi</label><input id="ne-loc" name="location" value="${esc(e.location || '')}"></div>
+      ${linkedUpd(e) ? '<div class="note">Perubahan ini ikut memperbarui langkah selanjutnya di tracking perkara.</div>' : ''}
+      ${foot('Simpan perubahan')}</form>`); return; }
     openModal('Agenda baru', `<form class="form" data-form="newEvent">
       <div class="field"><label for="ne-title">Judul</label><input id="ne-title" name="title" required placeholder="mis. Sidang pembacaan putusan"></div>
       <div class="form-row"><div class="field"><label for="ne-type">Jenis</label><select id="ne-type" name="type"><option>Sidang</option><option>Rapat</option><option>Tenggat</option><option>Klien</option></select></div>
@@ -4097,10 +4163,14 @@ const FORMS = {
     logAct(`membuat tugas "${d.title.trim()}"` + (d.assignee && d.assignee !== me.id ? ' untuk ' + user(d.assignee).short : ''), {view:'tasks', m:d.matterId, kind:'task', to:[d.assignee], msg:`memberi Anda tugas baru: "${d.title.trim()}"${d.due ? ' · tenggat ' + fShort(d.due) : ''}`});
     done('Tugas disimpan');
   },
-  newEvent(d){
-    S.events.push({id:uid('e'), date:d.date, time:d.time, type:d.type, title:d.title.trim(), matterId:d.matterId, location:d.location.trim()});
+  newEvent(d, f){
+    if (f && f.dataset.id) { const e = S.events.find(x => x.id === f.dataset.id); if (!e || !canEditEvent(e)) return;
+      Object.assign(e, {date:d.date, time:d.time || (d.type === 'Tenggat' ? '23:59' : '09:00'), type:d.type, title:d.title.trim(), matterId:d.matterId, location:d.location.trim()});
+      const lk = linkedUpd(e); if (lk) { if (lk.m.id !== e.matterId) { delete lk.u.evId; lk.u.agType = ''; } else Object.assign(lk.u, {nextDate:e.date, nextTime:e.time === '23:59' ? '' : e.time, agType:e.type, next:e.title}); }
+      ui.calSel = d.date; logAct(`mengubah agenda ${e.title} menjadi ${fLong(e.date)}`, e.matterId ? {view:'calendar', m:e.matterId} : undefined); done('Agenda diperbarui' + (lk ? ' dan tracking ikut tersinkron' : '')); return; }
+    S.events.push({id:uid('e'), date:d.date, time:d.time || (d.type === 'Tenggat' ? '23:59' : '09:00'), type:d.type, title:d.title.trim(), matterId:d.matterId, location:d.location.trim()});
     ui.calSel = d.date; ui.calMonth = iso(new Date(parse(d.date).getFullYear(), parse(d.date).getMonth(), 1));
-    logAct(`menjadwalkan ${d.type.toLowerCase()}: ${d.title.trim()}`); done('Agenda ditambahkan ke kalender');
+    logAct(`menjadwalkan ${d.type.toLowerCase()}: ${d.title.trim()}`, d.matterId ? {view:'calendar', m:d.matterId} : undefined); done(d.matterId ? 'Agenda ditambahkan ke kalender dan tampil di tracking perkara' : 'Agenda ditambahkan ke kalender');
   },
   saveFee(d, f){
     const m = matter(f.dataset.id); const total = Math.round(+d.total); const old = m.fee;
@@ -4216,10 +4286,24 @@ const FORMS = {
     S.documents.push({id:uid('d'), name:file.title, type: k === 'doc' ? 'Google Docs' : k === 'sheet' ? 'Google Sheets' : 'Google Drive', matterId:m.id, by:me.id, date:TODAY, version:1, url:file.url});
     logAct(`menautkan ${file.title} ke ${m.title}`); done('File ditautkan. Lihat di menu Dokumen.');
   },
+  delEvent(d, f){
+    const e = S.events.find(x => x.id === f.dataset.id); if (!e || !canEditEvent(e)) return;
+    const lk = linkedUpd(e); if (lk) { delete lk.u.evId; lk.u.agType = ''; }
+    S.events = S.events.filter(x => x.id !== e.id);
+    logAct(`menghapus agenda ${e.title}`, e.matterId ? {view:'calendar', m:e.matterId} : undefined); done('Agenda dihapus' + (lk ? '. Langkah di tracking tetap ada sebagai target.' : ''));
+  },
+  editUpdate(d, f){
+    const m = matter(f.dataset.id); const u = (m.updates || []).find(x => x.id === f.dataset.u);
+    if (!u || !canDelUpdate(m, u)) { toast('Catatan ini tidak dapat diubah.'); return; }
+    if (d.nextDate && d.nextDate < d.date) { toast('Target langkah selanjutnya tidak boleh sebelum tanggal catatan.'); return; }
+    if (!nextCheck(d, u)) return;
+    Object.assign(u, {date:d.date, status:d.status.trim(), desc:d.desc.trim(), editedBy:me.id, editedAt:TODAY}); applyNext(m, u, d);
+    logAct(`mengubah catatan penanganan ${m.title}: ${u.status}`, {view:'tracking', m:m.id}); save(); render(); openTrack(m.id); toast('Catatan penanganan diperbarui');
+  },
   delUpdate(d, f){
     const m = matter(f.dataset.id); const u = (m.updates || []).find(x => x.id === f.dataset.u);
     if (!u || !canDelUpdate(m, u)) { toast('Catatan ini tidak dapat dihapus.'); return; }
-    m.updates = m.updates.filter(x => x.id !== u.id);
+    m.updates = m.updates.filter(x => x.id !== u.id); if (u.evId) S.events = S.events.filter(e => e.id !== u.evId);
     logAct(`menghapus catatan penanganan ${m.title}: ${u.status}`); save(); render(); openTrack(m.id); toast('Catatan penanganan dihapus');
   },
   delMatter(d, f){
@@ -4250,9 +4334,8 @@ const FORMS = {
   addUpdate(d, f){
     const m = matter(f.dataset.id);
     if (d.nextDate && d.nextDate < d.date) { toast('Target langkah selanjutnya tidak boleh sebelum tanggal update.'); return; }
-    (m.updates ||= []).push({id:uid('p'), date:d.date, status:d.status.trim(), desc:d.desc.trim(), next:d.next.trim(), nextDate:d.nextDate, by:me.id});
-    if (d.agDate) { if (d.agDate < TODAY) { toast('Tanggal agenda tidak boleh sebelum hari ini.'); m.updates.pop(); return; }
-      S.events.push({id:uid('e'), date:d.agDate, time:d.agTime || '09:00', type:d.agType || 'Sidang', title:(d.agTitle || '').trim() || (d.next || '').trim() || d.agType, matterId:m.id, location:''}); }
+    if (!nextCheck(d)) return;
+    const u = {id:uid('p'), date:d.date, status:d.status.trim(), desc:d.desc.trim(), by:me.id}; applyNext(m, u, d); (m.updates ||= []).push(u);
     logAct(`memperbarui status ${m.title}: ${d.status.trim()}`, {view:'tracking', m:m.id}); save(); render(); openTrack(m.id); toast('Update penanganan disimpan');
   },
   proposePic(d, f){
@@ -4549,6 +4632,16 @@ const ACTS = {
       <div class="form-foot"><button type="button" class="btn" data-act="backTrack" data-id="${m.id}">Batal</button><button class="btn danger" type="submit">${ic('trash')}Hapus catatan</button></div></form>`);
   },
   backTrack(d){ closeModal(); openTrack(d.id); },
+  editUpdate(d){
+    const m = matter(d.id); const u = (m.updates || []).find(x => x.id === d.u); if (!u || !canDelUpdate(m, u)) return;
+    openModal('Ubah catatan penanganan', `<form class="form" data-form="editUpdate" data-id="${m.id}" data-u="${u.id}">
+      <div class="sub">${esc(m.title)}</div>
+      <div class="form-row"><div class="field"><label for="eu-date">Tanggal</label><input id="eu-date" name="date" type="date" value="${u.date}" max="${TODAY}" required></div>
+      <div class="field"><label for="eu-status">Status penanganan</label><input id="eu-status" name="status" list="stage-list2" required value="${esc(u.status)}"><datalist id="stage-list2">${STAGES.map(x => `<option value="${x}"></option>`).join('')}</datalist></div></div>
+      <div class="field"><label for="eu-desc">Uraian</label><textarea id="eu-desc" name="desc" required>${esc(u.desc)}</textarea></div>
+      ${nextFields(m, u)}
+      <div class="form-foot"><button type="button" class="btn" data-act="backTrack" data-id="${m.id}">Batal</button><button class="btn primary" type="submit">Simpan perubahan</button></div></form>`);
+  },
   askDelMatter(d){
     if (me.role !== 'ma') return; const m = matter(d.id); if (!m) return; const c = client(m.clientId);
     const inM = x => x.matterId === m.id;
