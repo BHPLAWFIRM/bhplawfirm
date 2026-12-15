@@ -3469,9 +3469,20 @@ function wBullets(doc, y, items, num){
     doc.text(lines, WM + 6, y, {lineHeightFactor:1.35}); y += lines.length * 4.7 + 1.8; });
   doc.setTextColor(...INK); return y + 1.5;
 }
-const WTBL = draw => ({theme:'plain', rowPageBreak:'avoid', styles:{font:'helvetica', fontSize:8.7, textColor:[35,35,35], cellPadding:{top:2, right:2.2, bottom:2, left:2.2}, valign:'top', overflow:'linebreak'},
+const WTBL = draw => ({theme:'plain', rowPageBreak:'avoid', styles:{font:'helvetica', fontSize:8.7, textColor:[35,35,35], cellPadding:{top:2, right:2.2, bottom:2, left:2.2}, valign:'top', overflow:'linebreak', halign:'justify'},
   headStyles:{fontStyle:'bold', fontSize:8, textColor:NAVY, fillColor:TINT}, alternateRowStyles:{fillColor:ZEBRA}, margin:{left:WM, right:WM, top:22, bottom:20},
-  didDrawCell:d => { const doc = d.doc; if (d.section === 'head') { doc.setDrawColor(...NAVY); doc.setLineWidth(0.35); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); }
+  /* rata kiri-kanan buatan sendiri (justify bawaan jsPDF rusak bila satu baris hanya berisi satu kata) */
+  willDrawCell:d => { const c = d.cell; if (d.section !== 'body' || c.styles.halign !== 'justify') return; c.styles.halign = 'left';
+    const doc = d.doc, raw = c.raw && typeof c.raw === 'object' ? c.raw.content : c.raw, w = c.width - c.padding('left') - c.padding('right'), lines = [];
+    String(raw == null ? '' : raw).split(/\r\n|\r|\n/).forEach(par => { const ls = doc.splitTextToSize(par, w); (ls.length ? ls : ['']).forEach((t, i, arr) => lines.push({t, last:i === arr.length - 1})); });
+    if (lines.length !== c.text.length) return; c.__jl = lines; c.__jw = w; c.text = []; },
+  didDrawCell:d => { const doc = d.doc, c = d.cell;
+    if (c.__jl) { const k = doc.internal.scaleFactor, fs = doc.internal.getFontSize() / k, lh = fs * doc.getLineHeightFactor(), sp = doc.getTextWidth(' ');
+      let y = c.getTextPos().y + fs * (2 - 1.15); const x = c.x + c.padding('left');
+      c.__jl.forEach(l => { const ws = l.t.trim().split(/\s+/).filter(Boolean); const tot = ws.reduce((a, w) => a + doc.getTextWidth(w), 0); const gap = ws.length > 1 ? (c.__jw - tot) / (ws.length - 1) : 0;
+        if (l.last || ws.length < 2 || gap > sp * 4) doc.text(l.t, x, y); else { let xx = x; ws.forEach(w => { doc.text(w, xx, y); xx += doc.getTextWidth(w) + gap; }); }
+        y += lh; }); }
+    if (d.section === 'head') { doc.setDrawColor(...NAVY); doc.setLineWidth(0.35); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); }
     else if (d.section === 'body') { doc.setDrawColor(...LINE); doc.setLineWidth(0.12); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); if (draw) draw(d); } }});
 const tbl = (doc, y, head, body, colStyles, draw) => { y = wNeed(doc, y, 20); doc.autoTable({...WTBL(draw), startY:y, ...numbered(head, body, colStyles)}); return doc.lastAutoTable.finalY + 6; };
 /* kolom bar: isi sel '' dan kirim fungsi rasio per baris (indeks baris body) */
@@ -3480,7 +3491,7 @@ const wKv = (doc, y, rows) => { doc.autoTable({...WTBL(), alternateRowStyles:{},
 /* kolom angka/tanggal tidak boleh terpotong ke baris baru: lebar mengikuti isi */
 const NW = (o = {}) => ({cellWidth:'wrap', ...o});
 const NWR = (o = {}) => NW({halign:'right', ...o});
-const INVC = {0:NW({fontSize:7.4}), 1:{cellWidth:30}, 3:NW(), 4:NWR(), 5:{cellWidth:25}};
+const INVC = {0:NW({fontSize:7.4}), 1:{cellWidth:30, fontStyle:'bold', textColor:NAVY}, 3:NW(), 4:NWR(), 5:{cellWidth:25}};
 const invRow = i => [i.no, client(i.clientId).name, (i.matterId ? matter(i.matterId)?.title + ' - ' : '') + (i.basis || ''), `${fDate(i.issued)}\n${fDate(i.due)}`, rp(i.amount)];
 const nextEvent = m => S.events.filter(e => e.matterId === m.id && e.date >= TODAY).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0] || null;
 /* Langkah dan agenda selanjutnya digabung menjadi satu */
@@ -3537,8 +3548,8 @@ const WSEC = {
         return [`${m.title}\n${client(m.clientId).name}\nPIC: ${user(m.picMain)?.short || '-'}${(m.picSupport || []).length ? ' / ' + names(m.picSupport) : ''}`,
           ups.length ? ups.slice().reverse().map(u => `${fDate(u.date)} - ${u.status}: ${u.desc}`).join('\n\n') : `Tidak ada perkembangan baru. Posisi terakhir: ${l ? l.status + ' (' + fDate(l.date) + ')' : '-'}.`,
           planText(m)]; }),
-      {0:{cellWidth:48}, 2:{cellWidth:58}});
-    if (x.held.length) { y = wSub(doc, y, 'Perkara yang sedang on hold'); y = tbl(doc, y, ['Perkara','Alasan','Sejak','Perkiraan dilanjutkan'], x.held.map(m => [`${m.title}\n${client(m.clientId).name}`, m.hold ? m.hold.reason : '-', m.hold ? fDate(m.hold.since) : '-', m.hold && m.hold.until ? fDate(m.hold.until) : 'Belum ditentukan']), {0:{cellWidth:62}, 2:NW(), 3:{cellWidth:32}}); }
+      {0:{cellWidth:48, fontStyle:'bold', textColor:NAVY}, 2:{cellWidth:58}});
+    if (x.held.length) { y = wSub(doc, y, 'Perkara yang sedang on hold'); y = tbl(doc, y, ['Perkara','Alasan','Sejak','Perkiraan dilanjutkan'], x.held.map(m => [`${m.title}\n${client(m.clientId).name}`, m.hold ? m.hold.reason : '-', m.hold ? fDate(m.hold.since) : '-', m.hold && m.hold.until ? fDate(m.hold.until) : 'Belum ditentukan']), {0:{cellWidth:62, fontStyle:'bold', textColor:NAVY}, 2:NW(), 3:{cellWidth:32}}); }
     return y;
   },
   klien(doc, x, y){
@@ -3549,7 +3560,7 @@ const WSEC = {
     y = pdfPara(doc, y, `Firma saat ini menangani **${S.clients.length} klien** (${S.clients.filter(c => c.engagement === 'Retainer').length} retainer dan ${S.clients.filter(c => c.engagement !== 'Retainer').length} case per case). **Invoice tertagih** adalah invoice yang sudah dikirim ke klien, baik yang sudah maupun yang belum dibayar.`);
     y = wSub(doc, y, 'Daftar klien');
     y = tbl(doc, y, ['Klien','Kategori','Perkara aktif','Invoice','Total tertagih','Sudah dibayar','Belum dibayar'], rows,
-      {1:NW(), 2:NW({halign:'center'}), 3:NW({halign:'center'}), 4:NWR(), 5:NWR(), 6:NWR()});
+      {0:{fontStyle:'bold', textColor:NAVY}, 1:NW(), 2:NW({halign:'center'}), 3:NW({halign:'center'}), 4:NWR(), 5:NWR(), 6:NWR()});
     y = wSub(doc, wNeed(doc, y, 30), 'Invoice tertagih minggu ini');
     y = pdfPara(doc, y, tw.length ? `**${tw.length} invoice** dikirim ke klien selama ${x.label}, dengan total **${rpW(sum(tw, i => i.amount))}**.` : `Tidak ada invoice yang dikirim ke klien selama ${x.label}.`, 9.5);
     return tw.length ? tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue / jatuh tempo','Jumlah','Status'], tw.map(i => [...invRow(i), effInv(i)]), INVC) : y;
@@ -3559,8 +3570,8 @@ const WSEC = {
     y = pdfPara(doc, y, c.length ? `Ada **${c.length} calon klien** yang sedang dalam proses penawaran jasa hukum, diurutkan dari proposal yang paling lama.` : 'Tidak ada calon klien yang sedang dalam proses penawaran.');
     if (c.length) y = tbl(doc, y, ['Calon klien','Jasa hukum yang ditawarkan','Tanggal proposal','Status','Keterangan'],
       c.map(p => [p.client, (p.services || []).join(', ') || '-', fDate(p.date), p.status === 'Terkirim' ? 'Proposal terkirim' : 'Draf proposal', p.status === 'Terkirim' ? `Menunggu tanggapan ${Math.max(0, -daysFrom(p.date))} hari` + (p.note ? '\n' + p.note : '') : (p.note || 'Belum dikirim')]),
-      {2:NW(), 3:NW(), 4:{cellWidth:44}});
-    if (done.length) { y = wSub(doc, wNeed(doc, y, 30), 'Hasil proposal 60 hari terakhir'); y = tbl(doc, y, ['Calon klien','Jasa hukum','Tanggal proposal','Hasil'], done.map(p => [p.client, (p.services || []).join(', ') || '-', fDate(p.date), p.status]), {2:NW(), 3:NW()}); }
+      {0:{fontStyle:'bold', textColor:NAVY}, 2:NW(), 3:NW(), 4:{cellWidth:44}});
+    if (done.length) { y = wSub(doc, wNeed(doc, y, 30), 'Hasil proposal 60 hari terakhir'); y = tbl(doc, y, ['Calon klien','Jasa hukum','Tanggal proposal','Hasil'], done.map(p => [p.client, (p.services || []).join(', ') || '-', fDate(p.date), p.status]), {0:{fontStyle:'bold', textColor:NAVY}, 2:NW(), 3:NW()}); }
     return y;
   },
   piutang(doc, x, y){
@@ -3573,7 +3584,7 @@ const WSEC = {
     y = wSub(doc, y, 'Piutang per klien');
     y = tbl(doc, y, ['Klien','Invoice','Total piutang','Belum jatuh tempo','Lewat jatuh tempo','Jatuh tempo terlama'],
       Object.entries(by).sort((a, b) => b[1].t - a[1].t).map(([cid, r]) => [client(cid).name, String(r.n), rp(r.t), rp(r.b[0]), rp(r.b[1] + r.b[2] + r.b[3]), fDate(r.due)]),
-      {1:NW({halign:'center'}), 2:NWR(), 3:NWR(), 4:NWR(), 5:NW()});
+      {0:{fontStyle:'bold', textColor:NAVY}, 1:NW({halign:'center'}), 2:NWR(), 3:NWR(), 4:NWR(), 5:NW()});
     y = wSub(doc, wNeed(doc, y, 30), 'Rincian invoice belum dibayar');
     return tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue / jatuh tempo','Jumlah','Keterangan'], p.map(i => { const n = daysFrom(i.due); return [...invRow(i), n < 0 ? `Terlambat ${-n} hari` : n === 0 ? 'Jatuh tempo hari ini' : `${n} hari lagi`]; }), INVC);
   },
@@ -3614,7 +3625,7 @@ const WSEC = {
     const byC = {}; x.paid.forEach(i => byC[i.clientId] = (byC[i.clientId] || 0) + i.amount);
     if (!x.paid.length) return y;
     y = wSub(doc, y, 'Rincian pemasukan minggu ini per klien');
-    return tbl(doc, y, ['Klien','Kategori','Jumlah diterima'], Object.entries(byC).map(([c, v]) => [client(c).name, client(c).engagement, rp(v)]), {1:NW(), 2:NWR({cellWidth:44})});
+    return tbl(doc, y, ['Klien','Kategori','Jumlah diterima'], Object.entries(byC).map(([c, v]) => [client(c).name, client(c).engagement, rp(v)]), {0:{fontStyle:'bold', textColor:NAVY}, 1:NW(), 2:NWR({cellWidth:44})});
   },
   ditagih(doc, x, y){
     y = pdfPara(doc, y, x.issued.length ? `Selama ${x.label} diterbitkan ${x.issued.length} invoice senilai ${rpW(sum(x.issued, i => i.amount))}. Invoice berstatus Menunggu Persetujuan atau Draft belum dikirim ke klien.` : 'Tidak ada invoice yang diterbitkan minggu ini.');
@@ -3653,7 +3664,7 @@ const WSEC = {
 const SIGN_TIUR = 'data:image/png;base64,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';
 const SIGNERS = [
   {cap:'Disusun oleh,', name:'Tiur Hagabean Siregar, S.H.', role:'Associate', img:SIGN_TIUR},
-  {cap:'Disetujui oleh,', name:'Felicia Mei Hardisurjo, BBA., MIE.', role:'Managing Partner'},
+  {cap:'Disetujui oleh,', name:'Felicia Mei Hardisurjo, BBA., MIE.', role:''},
   {cap:'Disetujui oleh,', name:'Budihardjo Hardisurjo, B.Sc., S.H., M.H.', role:'Managing Partner'},
 ];
 function wSign(doc, y){
@@ -3666,11 +3677,14 @@ function wSign(doc, y){
     if (s.img) { try { const ih = 17, iw = ih * 235 / 133; doc.addImage(s.img, 'PNG', x0 + 2, y + 3, Math.min(iw, cw - 4), ih); } catch (e) {} }
     else { doc.setFontSize(7.6); doc.setTextColor(185,185,185); doc.text('(tanda tangan)', x0 + cw / 2, y + 13, {align:'center'}); }
     doc.setDrawColor(...NAVY); doc.setLineWidth(0.35); doc.line(x0, y + 23, x0 + cw, y + 23);
-    doc.setFont('helvetica','bold'); doc.setFontSize(8.6); doc.setTextColor(...NAVY);
-    const nl = doc.splitTextToSize(pdfText(s.name), cw); doc.text(nl, x0, y + 28, {lineHeightFactor:1.25});
-    const ny = y + 28 + (nl.length - 1) * 3.8 + 4.4;
-    doc.setFont('helvetica','normal'); doc.setFontSize(8.4); doc.setTextColor(...GREY); doc.text(s.role, x0, ny);
-    doc.setFontSize(8); doc.text(s.img ? 'Tanggal: ' + fDate(TODAY) : 'Tanggal: ....................', x0, ny + 5);
+    /* nama dan gelar selalu satu baris: ukuran huruf diperkecil bila perlu */
+    doc.setFont('helvetica','bold'); doc.setTextColor(...NAVY); let fs = 8.6; doc.setFontSize(fs);
+    while (fs > 6.4 && doc.getTextWidth(pdfText(s.name)) > cw) { fs -= 0.2; doc.setFontSize(fs); }
+    doc.text(pdfText(s.name), x0, y + 28);
+    let ny = y + 32.4;
+    doc.setFont('helvetica','normal'); doc.setFontSize(8.4); doc.setTextColor(...GREY);
+    if (s.role) { doc.text(s.role, x0, ny); ny += 5; }
+    if (s.img) { doc.setFontSize(8); doc.text('Tanggal: ' + fDate(TODAY), x0, ny); }
   });
   doc.setTextColor(...INK);
   return y + 48;
