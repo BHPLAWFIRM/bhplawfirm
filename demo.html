@@ -1226,7 +1226,8 @@ const initials = u => u ? u.short.split(' ').map(w => w[0]).slice(0,2).join('').
 let me = null;
 { const sid = store.get(SKEY); me = S.users.find(u => u.id === sid && u.active) || null; }
 
-const myMatters = () => me.role === 'associate' ? S.matters.filter(m => m.team.includes(me.id)) : S.matters;
+const proposedFor = (m, uid) => S.picProposals.some(q => q.matterId === m.id && q.status === 'Menunggu Persetujuan' && (q.picMain === uid || (q.picSupport || []).includes(uid)));
+const myMatters = () => me.role === 'associate' ? S.matters.filter(m => m.team.includes(me.id) || proposedFor(m, me.id)) : S.matters;
 const visIds = () => new Set(myMatters().map(m => m.id));
 const evVisible = () => { const v = visIds(); return S.events.filter(e => !e.matterId || v.has(e.matterId)); };
 const byDue = (a,b) => a.due.localeCompare(b.due);
@@ -4006,7 +4007,9 @@ const FORMS = {
     const code = `${prefix}-${yr}-${String(n + 10).padStart(3,'0')}`;
     S.matters.unshift({id:uid('m'), code, title:d.title.trim(), clientId:d.clientId, area:d.area, caseNo:d.caseNo.trim(), lawan:d.lawan.trim(), lead:me.id, team:[], picMain:'', picSupport:[], status:'Aktif', opened:TODAY, updates:[{id:uid('p'), date:TODAY, status:'Perkara dibuka', desc:'Perkara dibuka. Usulan PIC diajukan ke Managing Partner.', next:d.next.trim(), nextDate:d.nextDate, by:me.id}]});
     S.picProposals.push({id:uid('q'), matterId:S.matters[0].id, picMain:d.picMain, picSupport:ps, note:d.note.trim(), by:me.id, date:TODAY, status:'Menunggu Persetujuan'});
-    logAct(`membuka perkara ${d.title.trim()} dan mengusulkan PIC`, {view:'approvals', kind:'pic', to:S.users.filter(u => u.active && u.role === 'mp').map(u => u.id), msg:`membuka perkara ${d.title.trim()} dan meminta persetujuan PIC`}); done(`Perkara dibuka. Usulan PIC menunggu persetujuan Managing Partner.`);
+    logAct(`membuka perkara ${d.title.trim()} dan mengusulkan PIC`, {view:'approvals', kind:'pic', to:S.users.filter(u => u.active && u.role === 'mp').map(u => u.id), msg:`membuka perkara ${d.title.trim()} dan meminta persetujuan PIC`});
+    notifyAct('', {to:[d.picMain, ...ps], msg:`mengusulkan Anda sebagai PIC perkara ${d.title.trim()} (menunggu persetujuan Managing Partner)`, view:'tracking', kind:'pic', only:true});
+    done(`Perkara dibuka. Usulan PIC menunggu persetujuan Managing Partner.`);
   },
   matterStatus(d, f){
     const m = matter(f.dataset.id); const was = m.status;
