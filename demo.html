@@ -430,7 +430,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .q-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 18px;border-bottom:1px solid var(--line);font-size:13px}
 .q-row:last-child{border-bottom:0}
 .q-row .num{text-align:right;min-width:92px}
-.check-line{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13px}.check-line input{margin-top:3px;flex:none}
+.check-line{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13px}.check-line:hover{border-color:var(--accent)}.check-line:has(input:checked){border-color:var(--accent);background:var(--accent-soft,#eef0ff)}.check-line input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;margin:1px 0 0;flex:none;box-shadow:none;accent-color:var(--accent)}.check-line>span{flex:1;min-width:0}
 .mini-q{display:flex;flex-direction:column;gap:6px;min-width:170px}
 .mini-q div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;font-size:12px}
 .mini-q .progress{grid-column:1/-1;height:4px}
