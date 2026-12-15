@@ -2213,8 +2213,8 @@ async function downloadQuota(cid, ym){
   try { await saveFile(fileName(TODAY, list.length === 1 ? list[0].name : 'Internal', `Laporan Kuota Retainer ${ymLabel(ym)}${list.length === 1 ? '' : ' - Semua Klien'}`, 'pdf'), buildQuotaPDF(list, ym).output('blob')); }
   catch (e) { toast('Laporan gagal dibuat: ' + (e && e.message ? e.message : 'kesalahan tidak diketahui')); }
 }
-/* Format nama file: tanggal-(BHP-Nama Klien/Internal) - Nama File.ext */
-const fileName = (date, party, name, ext) => `${date}-(BHP-${party || 'Internal'}) - ${name}.${ext}`.replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/ {2,}/g, ' ');
+/* Format nama file: DDMMYYYY-(BHP-Nama Klien/Internal) - Nama File.ext */
+const fileName = (date, party, name, ext) => `${String(date).split('-').reverse().join('')}-(BHP-${party || 'Internal'}) - ${name}.${ext}`.replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/ {2,}/g, ' ');
 async function saveFile(filename, blob){
   let dl = null;
   try { dl = window.claude && window.claude.use ? await window.claude.use('downloads') : null; } catch (e) { dl = null; }
