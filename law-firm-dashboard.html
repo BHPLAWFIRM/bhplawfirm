@@ -421,6 +421,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .q-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 18px;border-bottom:1px solid var(--line);font-size:13px}
 .q-row:last-child{border-bottom:0}
 .q-row .num{text-align:right;min-width:92px}
+.check-line{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13px}.check-line input{margin-top:3px;flex:none}
 .mini-q{display:flex;flex-direction:column;gap:6px;min-width:170px}
 .mini-q div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;font-size:12px}
 .mini-q .progress{grid-column:1/-1;height:4px}
@@ -1239,6 +1240,7 @@ const byDT = (a,b) => (a.date + a.time).localeCompare(b.date + b.time);
 const sum = (arr, f) => arr.reduce((s,x) => s + f(x), 0);
 const CUR_YM = TODAY.slice(0,7);
 const svcUsed = (cid, svc, ym) => sum(S.usage.filter(u => u.clientId === cid && u.service === svc && u.date.slice(0,7) === (ym || CUR_YM)), u => u.qty);
+const noQuota = c => !!(c && c.retainer && !(c.retainer.services || []).length);
 const retOver = (c, ym) => c.retainer.services.some(sv => svcUsed(c.id, sv.name, ym) > sv.quota);
 const ymLabel = ym => { const [y,m] = ym.split('-').map(Number); return new Date(y, m-1, 1).toLocaleDateString('id-ID',{month:'long',year:'numeric'}); };
 function contractState(c){
@@ -1891,9 +1893,11 @@ VIEWS.pic = () => {
 
 /* ---- Kuota Retainer ---- */
 function quotaRows(c, ym){
+  if (noQuota(c)) return `<div class="q-row" style="grid-template-columns:minmax(0,1fr)"><div><div class="strong">Tanpa kuota jasa hukum</div><div class="sub">Fee bulanan tetap tanpa batas jumlah pekerjaan per bulan. ${svcCount(c, ym)}</div></div></div>`;
   return c.retainer.services.map(sv => { const u = svcUsed(c.id, sv.name, ym); const left = sv.quota - u;
     return `<div class="q-row"><div><div class="strong">${esc(sv.name)}</div><div class="sub">Kuota ${sv.quota} ${esc(sv.unit)} per bulan</div></div>${progress(sv.quota ? u/sv.quota : 0, u > sv.quota)}<div class="num"><b>${u} / ${sv.quota}</b><div class="sub ${left < 0 ? 't-bad' : ''}">${left > 0 ? `sisa ${left}` : left === 0 ? 'kuota habis' : `lebih ${-left}`}</div></div></div>`; }).join('');
 }
+const svcCount = (c, ym) => { const n = S.usage.filter(u => u.clientId === c.id && u.date.slice(0,7) === ym).length; return n ? `${n} pekerjaan tercatat bulan ini.` : ''; };
 VIEWS.retainer = () => {
   const ym = ui.qMonth; const rets = S.clients.filter(c => c.engagement === 'Retainer');
   const shown = ui.qClient === 'all' ? rets : rets.filter(c => c.id === ui.qClient);
@@ -1912,15 +1916,15 @@ VIEWS.retainer = () => {
     ${kpi('Kuota habis', full.length, full.length ? full.map(r => `${esc(r.c.name)}: ${esc(r.sv.name)}`).join(', ') : 'Belum ada kuota yang habis')}
     ${kpi('Melebihi kuota', `<span class="${over.length ? 't-bad' : ''}">${over.length}</span>`, over.length ? over.map(r => `${esc(r.c.name)}: ${esc(r.sv.name)} (+${r.u - r.sv.quota})`).join(', ') : 'Semua dalam kuota')}
   </div>
-  <div class="q-grid">${shown.map(c => `<section class="panel"><div class="panel-h"><div><h3>${esc(c.name)}</h3><div class="sub">Kontrak ${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}${me.role !== 'associate' ? ` · ${rpS(c.retainer.fee)}/bulan` : ''}</div></div>${pill(contractState(c))}</div>${quotaRows(c, ym)}<div class="panel-b" style="border-top:1px solid var(--line);padding-block:10px;display:flex;gap:6px;flex-wrap:wrap">${canLog ? btn(ic('plus') + 'Catat pemakaian', 'logUsage', {c:c.id}, 'ghost') : ''}${btn(ic('download') + 'Laporan PDF', 'quotaPdf', {c:c.id}, 'ghost')}</div></section>`).join('') || `<section class="panel">${empty('Belum ada klien retainer.')}</section>`}</div>
+  <div class="q-grid">${shown.map(c => `<section class="panel"><div class="panel-h"><div><h3>${esc(c.name)}</h3><div class="sub">Kontrak ${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}${me.role !== 'associate' ? ` · ${rpS(c.retainer.fee)}/bulan` : ''}</div></div>${pill(contractState(c))}</div>${quotaRows(c, ym)}<div class="panel-b" style="border-top:1px solid var(--line);padding-block:10px;display:flex;gap:6px;flex-wrap:wrap">${canLog && !noQuota(c) ? btn(ic('plus') + 'Catat pemakaian', 'logUsage', {c:c.id}, 'ghost') : ''}${btn(ic('download') + 'Laporan PDF', 'quotaPdf', {c:c.id}, 'ghost')}</div></section>`).join('') || `<section class="panel">${empty('Belum ada klien retainer.')}</section>`}</div>
   ${panel(`Catatan pemakaian, ${ymLabel(ym)}`, `<div class="tbl-wrap"><table><thead><tr><th>Tanggal</th><th>Klien</th><th>Jasa hukum</th><th>Uraian</th><th>Perkara</th><th class="right">Jumlah</th><th>Dicatat oleh</th><th></th></tr></thead><tbody>
     ${log.map(u => { const c = client(u.clientId); const sv = c.retainer?.services.find(x => x.name === u.service);
       return `<tr><td class="num">${fShort(u.date)}</td><td style="min-width:150px">${esc(c.name)}</td><td>${esc(u.service)}</td><td style="min-width:220px">${esc(u.title)}</td><td>${u.matterId ? `${esc(matter(u.matterId)?.title || '-')}` : '<span class="sub">-</span>'}</td><td class="right num">${u.qty} ${esc(sv ? sv.unit : '')}</td><td>${esc(user(u.by)?.short || '-')}</td><td>${me.role === 'ma' || u.by === me.id ? `<div class="acts">${btn(ic('trash'), 'delUsage', {id:u.id}, 'ghost')}</div>` : ''}</td></tr>`; }).join('') || emptyRow(8, 'Belum ada pemakaian tercatat di bulan ini.')}
   </tbody></table></div>`)}`;
 };
 function usageForm(cid){
-  const rets = S.clients.filter(c => c.engagement === 'Retainer' && contractState(c) !== 'Kontrak berakhir');
-  if (!rets.length) { toast('Belum ada klien retainer dengan kontrak aktif.'); return; }
+  const rets = S.clients.filter(c => c.engagement === 'Retainer' && contractState(c) !== 'Kontrak berakhir' && !noQuota(c));
+  if (!rets.length) { toast('Belum ada klien retainer berkuota dengan kontrak aktif.'); return; }
   const sel = rets.some(c => c.id === cid) ? cid : rets[0].id;
   openModal('Catat pemakaian jasa hukum', `<form class="form" data-form="logUsage">
     <div class="field"><label for="us-client">Klien retainer</label><select id="us-client" name="clientId">${rets.map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
@@ -2079,20 +2083,25 @@ function qMeters(doc, y, c, ym){
     bBar(doc, WM, y + 2.4, W - 2*WM, 3.4, u, sv.quota); y += 13; });
   doc.setTextColor(...INK); return y + 1;
 }
-const qCard = (doc, y, c) => { const st = contractState(c); return bCard(doc, y, [['Klien', c.name], ['PIC klien', c.pic || '-'], ['Periode kontrak', `${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}`], ['Status kontrak', st + (st === 'Segera berakhir' ? ` (${daysFrom(c.retainer.end)} hari lagi)` : ''), st === 'Kontrak berakhir' ? BAD : st === 'Segera berakhir' ? GOLD : OKC], ['Jasa hukum dalam retainer', c.retainer.services.map((sv, k) => `${k + 1}. ${sv.name}: ${sv.quota} ${sv.unit} per bulan`).join('\n'), null, true]]); };
+const qCard = (doc, y, c) => { const st = contractState(c); return bCard(doc, y, [['Klien', c.name], ['PIC klien', c.pic || '-'], ['Periode kontrak', `${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}`], ['Status kontrak', st + (st === 'Segera berakhir' ? ` (${daysFrom(c.retainer.end)} hari lagi)` : ''), st === 'Kontrak berakhir' ? BAD : st === 'Segera berakhir' ? GOLD : OKC], ['Jasa hukum dalam retainer', noQuota(c) ? 'Tanpa kuota jasa hukum (tidak ada batas jumlah pekerjaan per bulan)' : c.retainer.services.map((sv, k) => `${k + 1}. ${sv.name}: ${sv.quota} ${sv.unit} per bulan`).join('\n'), null, true]]); };
 function qClient(doc, y, c, ym, no){
   y = wHeading(doc, y, no[0], 'Informasi kontrak'); y = qCard(doc, y, c);
+  if (noQuota(c)) {
+    y = wHeading(doc, y, no[1], 'Kuota jasa hukum');
+    y = pdfPara(doc, y, `Perjanjian retainer ${c.name} tidak menetapkan kuota jasa hukum per bulan. Pekerjaan dilayani tanpa batas jumlah selama masa kontrak.`, 9.5);
+  } else {
   y = wHeading(doc, y, no[1], 'Pemakaian kuota ' + ymLabel(ym));
   y = pdfPara(doc, y, `Pada ${ymLabel(ym)}, pemakaian jasa hukum ${c.name} adalah sebagai berikut:`, 9.5);
   y = wBullets(doc, y - 1, c.retainer.services.map(sv => { const u = svcUsed(c.id, sv.name, ym), left = sv.quota - u; return `${sv.name}: ${u} dari ${sv.quota} ${sv.unit} terpakai (${left > 0 ? 'sisa ' + left + ' ' + sv.unit : left === 0 ? 'kuota habis' : 'melebihi kuota ' + (-left) + ' ' + sv.unit}).`; }), true);
   { const st = contractState(c); y = pdfPara(doc, y - 1, st === 'Kontrak berakhir' ? `Kontrak retainer telah berakhir pada ${fLong(c.retainer.end)}.` : st === 'Segera berakhir' ? `Kontrak retainer akan berakhir pada ${fLong(c.retainer.end)} (${daysFrom(c.retainer.end)} hari lagi).` : `Kontrak berlaku sampai ${fLong(c.retainer.end)}.`, 9.5); }
   y = qMeters(doc, y + 2, c, ym);
+  }
   y = wHeading(doc, wNeed(doc, y, 50), no[2], 'Rincian pekerjaan ' + ymLabel(ym));
   const rows = quotaUsageRows(c, ym);
   y = pdfPara(doc, y, rows.length ? `${rows.length} pekerjaan tercatat selama ${ymLabel(ym)}, diurutkan berdasarkan tanggal.` : `Belum ada pekerjaan yang tercatat untuk ${ymLabel(ym)}.`, 9.5);
   if (rows.length) y = tbl(doc, y, USAGE_COLS[0], rows, USAGE_COLS[1]);
   const months = quotaMonths(c, ym).slice(-6);
-  if (months.length > 1 && no[3]) {
+  if (months.length > 1 && no[3] && !noQuota(c)) {
     y = wHeading(doc, y, no[3], 'Rekap pemakaian per bulan');
     y = pdfPara(doc, y, `Pemakaian ${months.length} bulan terakhir selama masa kontrak, dimulai dari bulan terbaru.`, 9.5);
     y = tbl(doc, y, ['Bulan', ...c.retainer.services.map(sv => `${sv.name} (kuota ${sv.quota})`)], months.slice().reverse().map(k => [ymLabel(k), ...c.retainer.services.map(sv => { const u = svcUsed(c.id, sv.name, k); return `${u} ${sv.unit}${u > sv.quota ? ' (lebih)' : u === sv.quota ? ' (habis)' : ''}`; })]), {0:{cellWidth:34}});
@@ -2113,8 +2122,8 @@ function buildQuotaPDF(list, ym){
   const cnt = (c, f) => c.retainer.services.filter(sv => f(svcUsed(c.id, sv.name, ym), sv.quota)).length;
   const jobs = c => S.usage.filter(u => u.clientId === c.id && u.date.slice(0,7) === ym).length;
   if (single) {
-    const c = c0, n = c.retainer.services.length, inQ = cnt(c, (u, q) => u < q), over = cnt(c, (u, q) => u > q), end = daysFrom(c.retainer.end);
-    y = bTiles(doc, y, [['Pekerjaan bulan ini', String(jobs(c)), ymLabel(ym), 'gold'], ['Jasa hukum', String(n), 'Dalam perjanjian retainer'], ['Masih ada sisa kuota', `${inQ} dari ${n}`, over ? `${over} melebihi kuota` : 'Tidak ada yang melebihi kuota', over ? 'bad' : ''], ['Kontrak berakhir', fDate(c.retainer.end), end >= 0 ? `${end} hari lagi` : 'Sudah berakhir', end < 0 ? 'bad' : '']], 4);
+    const c = c0, n = c.retainer.services.length, nq = noQuota(c), inQ = cnt(c, (u, q) => u < q), over = cnt(c, (u, q) => u > q), end = daysFrom(c.retainer.end);
+    y = bTiles(doc, y, [['Pekerjaan bulan ini', String(jobs(c)), ymLabel(ym), 'gold'], ...(nq ? [['Jenis retainer', 'Tanpa kuota', 'Fee bulanan tetap'], ['Batas pekerjaan', 'Tidak ada', 'Tanpa batas jumlah per bulan']] : [['Jasa hukum', String(n), 'Dalam perjanjian retainer'], ['Masih ada sisa kuota', `${inQ} dari ${n}`, over ? `${over} melebihi kuota` : 'Tidak ada yang melebihi kuota', over ? 'bad' : '']]), ['Kontrak berakhir', fDate(c.retainer.end), end >= 0 ? `${end} hari lagi` : 'Sudah berakhir', end < 0 ? 'bad' : '']], 4);
     y = qClient(doc, y, c, ym, [1, 2, 3, 4]); qClose(doc, y);
     bFinish(doc, `Kuota Retainer - ${c.name} - ${ymLabel(ym)}`, 'Rahasia');
     return doc;
@@ -2126,6 +2135,7 @@ function buildQuotaPDF(list, ym){
   const rows = list.flatMap(c => c.retainer.services.map(sv => ({c, sv, u:svcUsed(c.id, sv.name, ym)})));
   y = tbl(doc, y, ['Klien','Jasa hukum','Pemakaian','Terpakai / kuota','Keterangan'], rows.map(r => [r.c.name, r.sv.name, '', `${r.u} / ${r.sv.quota} ${r.sv.unit}`, qStatus(r.u, r.sv.quota, r.sv.unit)[0]]),
     {0:{cellWidth:50}, 2:{cellWidth:38}, 3:{cellWidth:28}, 4:{cellWidth:28}}, barDraw(2, i => [rows[i].u, rows[i].sv.quota]));
+  { const nq = list.filter(noQuota); if (nq.length) y = pdfPara(doc, y + 2, `Klien retainer tanpa kuota jasa hukum (tidak ada batas pekerjaan per bulan): ${nq.map(c => c.name).join(', ')}.`, 9.5); }
   let last = 40; list.forEach((c, i) => { doc.addPage(); let yy = doc.__top;
     doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...GOLD); doc.text(`KLIEN ${i + 1} DARI ${list.length}`, WM, yy);
     doc.setFontSize(16); doc.setTextColor(...NAVY); doc.text(pdfText(c.name), WM, yy + 8); yy += 15;
@@ -2896,6 +2906,7 @@ document.addEventListener('change', e => { const g = e.target.closest && e.targe
 /* ---- Klien ---- */
 function retCell(c, ym){
   if (c.engagement !== 'Retainer') return '<span class="sub">-</span>';
+  if (noQuota(c)) return '<span class="sub">Tanpa kuota</span>';
   return `<div class="mini-q">${c.retainer.services.map(sv => { const u = svcUsed(c.id, sv.name, ym); const over = u > sv.quota;
     return `<div><span>${esc(sv.name)}</span><span class="num ${over ? 't-bad' : ''}">${u} / ${sv.quota}</span>${progress(sv.quota ? u/sv.quota : 0, over)}</div>`; }).join('')}</div>`;
 }
@@ -3883,7 +3894,8 @@ function userForm(u){
     ${foot(u ? 'Simpan perubahan' : 'Buat akun')}</form>`);
 }
 function clientForm(c){
-  const eng = c ? c.engagement : 'Case per Case'; const rt = (c && c.retainer) || {fee:'', start:TODAY, end:addDays(TODAY, 364), services:[{name:'Review & Drafting Dokumen', quota:'', unit:'dokumen'},{name:'Legal Opinion', quota:'', unit:'opini'}]};
+  const eng = c ? c.engagement : 'Case per Case'; const rt0 = (c && c.retainer) || {fee:'', start:TODAY, end:addDays(TODAY, 364), services:[{name:'Review & Drafting Dokumen', quota:'', unit:'dokumen'},{name:'Legal Opinion', quota:'', unit:'opini'}]};
+  const rt = rt0.services && rt0.services.length ? rt0 : {...rt0, services:[{name:'Review & Drafting Dokumen', quota:'', unit:'dokumen'},{name:'Legal Opinion', quota:'', unit:'opini'}]};
   openModal(c ? 'Ubah data klien' : 'Klien baru', `<form class="form" data-form="saveClient" ${c ? `data-id="${c.id}"` : ''}>
     <div class="field"><label for="nc-name">Nama klien</label><input id="nc-name" name="name" required value="${c ? esc(c.name) : ''}"></div>
     <div class="form-row"><div class="field"><label for="nc-type">Jenis</label><select id="nc-type" name="type">${['Korporasi','Perorangan'].map(t => `<option ${c && c.type === t ? 'selected' : ''}>${t}</option>`).join('')}</select></div>
@@ -3891,7 +3903,8 @@ function clientForm(c){
     <div class="form-row"><div class="field"><label for="nc-pic">PIC</label><input id="nc-pic" name="pic" required value="${c ? esc(c.pic) : ''}"></div><div class="field"><label for="nc-email">Email PIC</label><input id="nc-email" name="email" type="email" placeholder="nama@perusahaan.co.id" value="${c ? esc(c.email || '') : ''}"></div></div>
     <div class="field"><label for="nc-eng">Kategori klien</label><select id="nc-eng" name="engagement">${['Retainer','Case per Case'].map(t => `<option ${t === eng ? 'selected' : ''}>${t}</option>`).join('')}</select><span class="hint" id="nc-eng-hint">${eng === 'Retainer' ? 'Fee bulanan tetap dengan kuota jasa hukum per bulan.' : 'Ditagih per perkara, berdasarkan jam kerja atau fee yang disepakati.'}</span></div>
     <div id="nc-ret" class="form" ${eng === 'Retainer' ? '' : 'hidden'}>
-      <div class="field"><label>Jasa hukum dan kuota per bulan</label>
+      <label class="check-line"><input type="checkbox" id="nc-noq" name="noQuota" ${c && c.retainer && !(c.retainer.services || []).length ? 'checked' : ''}> <span><b>Tanpa kuota jasa hukum</b><span class="sub" style="display:block">Retainer dengan fee bulanan tetap, tanpa batas jumlah review, drafting, atau legal opinion per bulan.</span></span></label>
+      <div class="field" id="nc-svc" ${c && c.retainer && !(c.retainer.services || []).length ? 'hidden' : ''}><label>Jasa hukum dan kuota per bulan</label>
         <div class="svc-row sub" style="font-size:11.5px"><span>Jenis jasa hukum</span><span>Kuota</span><span>Satuan</span><span></span></div>
         <div id="svc-rows" class="svc-list">${rt.services.map(svcRow).join('')}</div>
         <div><button type="button" class="btn sm" data-act="addSvc">${ic('plus')}Tambah jasa hukum</button></div>
@@ -3948,7 +3961,7 @@ function invForm(changed){
   if (false) {
   } else if (basis === 'Retainer bulanan') {
     auto = c.retainer.fee;
-    info = `Retainer ${rp(c.retainer.fee)} per bulan · kontrak s.d. ${fDate(c.retainer.end)}<br>Pemakaian bulan ini: ${c.retainer.services.map(sv => `${esc(sv.name)} ${svcUsed(c.id, sv.name)}/${sv.quota} ${esc(sv.unit)}`).join(' · ')}`;
+    info = `Retainer ${rp(c.retainer.fee)} per bulan · kontrak s.d. ${fDate(c.retainer.end)}<br>${noQuota(c) ? 'Retainer tanpa kuota jasa hukum' : 'Pemakaian bulan ini: '}${c.retainer.services.map(sv => `${esc(sv.name)} ${svcUsed(c.id, sv.name)}/${sv.quota} ${esc(sv.unit)}`).join(' · ')}`;
   } else info = {'Fee perkara':'Fee jasa hukum yang disepakati untuk perkara ini (penuh atau sesuai termin).', 'Success fee':'Success fee sesuai perjanjian, ditagih setelah hasil yang disepakati tercapai.', 'Biaya lain-lain':'Biaya di luar fee jasa hukum, misalnya biaya perkara, materai, perjalanan, atau penerjemahan.'}[basis] || '';
   const fm = mid ? matter(mid) : null;
   if (basis === 'Fee perkara' && fm && fm.fee) {
@@ -4222,9 +4235,9 @@ const FORMS = {
     const R = d.engagement === 'Retainer';
     let retainer = null;
     if (R) {
-      const services = [...f.querySelectorAll('.svc-row')].filter(r => r.querySelector('.svc-name')).map(r => ({name:r.querySelector('.svc-name').value.trim(), quota:Math.round(+r.querySelector('.svc-quota').value), unit:r.querySelector('.svc-unit').value})).filter(x => x.name);
+      const services = d.noQuota ? [] : [...f.querySelectorAll('.svc-row')].filter(r => r.querySelector('.svc-name')).map(r => ({name:r.querySelector('.svc-name').value.trim(), quota:Math.round(+r.querySelector('.svc-quota').value), unit:r.querySelector('.svc-unit').value})).filter(x => x.name);
       retainer = {fee:Math.round(+d.fee), start:d.start, end:d.end, services};
-      if (!services.length) { toast('Tambahkan minimal satu jasa hukum beserta kuotanya.'); return; }
+      if (!d.noQuota && !services.length) { toast('Tambahkan minimal satu jasa hukum beserta kuotanya, atau centang Tanpa kuota jasa hukum.'); return; }
       if (services.some(x => !(x.quota > 0))) { toast('Isi kuota per bulan (lebih dari 0) untuk setiap jasa hukum.'); return; }
       if (new Set(services.map(x => x.name.toLowerCase())).size !== services.length) { toast('Ada jasa hukum yang tercantum dua kali.'); return; }
       if (!(retainer.fee > 0)) { toast('Isi fee retainer per bulan.'); return; }
@@ -4529,6 +4542,7 @@ document.addEventListener('input', e => {
   if (el.id === 'inv-due') el.dataset.touched = '1';
   if (['inv-client','inv-basis','inv-matter','inv-termin','inv-issue','inv-due'].includes(el.id)) { invForm(el.id); return; }
   if (el.id === 'fe-total' || el.id === 'fe-scheme' || (el.classList && el.classList.contains('fe-p'))) { if (el.id === 'fe-scheme') document.getElementById('fe-terms').hidden = el.value !== 'Bertahap'; feeSum(); return; }
+  if (el.id === 'nc-noq') { document.getElementById('nc-svc').hidden = el.checked; return; }
   if (el.id === 'nc-eng') { const r = el.value === 'Retainer'; document.getElementById('nc-ret').hidden = !r; document.getElementById('nc-eng-hint').textContent = r ? 'Fee bulanan tetap dengan kuota jasa hukum per bulan.' : 'Ditagih per perkara, berdasarkan jam kerja atau fee yang disepakati.'; return; }
   if (el.id === 'dl-date' && el.value) { const v = el.value; const rep = dailyOf(me.id, v); if (rep) { dailyForm(v); return; } document.querySelectorAll('.d-row .d-d').forEach(x => { if (!x.value) x.value = v; }); return; }
   if (el.id === 'ms-status') { const h = document.getElementById('ms-hold'); if (h) h.hidden = el.value !== 'On Hold'; return; }
