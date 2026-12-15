@@ -808,6 +808,18 @@ body{font-size:14.5px}
 .leg-row{display:grid;grid-template-columns:150px minmax(140px,190px) minmax(0,1fr) 38px;gap:8px;align-items:start}
 .leg-row textarea{min-height:40px}
 .leg-radio{display:flex;flex-direction:column;gap:6px}
+.lbl-t{display:block;font-size:13px;font-weight:600;margin-bottom:6px}
+.pic-mode{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
+.pm-opt{position:relative;display:flex;cursor:pointer;margin:0}
+.pm-opt input{position:absolute;opacity:0;pointer-events:none}
+.pm-box{flex:1;display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1.5px solid var(--line);border-radius:10px;background:var(--card, #fff);transition:border-color .15s, background .15s}
+.pm-t{display:flex;align-items:center;gap:8px;font-weight:600;font-size:14px}
+.pm-t svg{width:16px;height:16px;flex:none}
+.pm-d{font-size:12.5px;color:var(--muted);line-height:1.4;font-weight:400}
+.pm-opt:hover .pm-box{border-color:var(--accent)}
+.pm-opt input:checked + .pm-box{border-color:var(--accent);background:var(--accent-soft, rgba(59,79,216,.07));box-shadow:0 0 0 3px var(--accent-soft, rgba(59,79,216,.12))}
+.pm-opt input:focus-visible + .pm-box{outline:2px solid var(--accent);outline-offset:2px}
+@media (max-width:520px){.pic-mode{grid-template-columns:1fr}}
 .leg-radio label{display:flex;gap:8px;align-items:center;font-weight:500;flex-wrap:wrap}
 @media (max-width:640px){.leg-row{grid-template-columns:1fr 38px}.leg-row .lg-s,.leg-row .lg-u{grid-column:1 / 2}.leg-row .btn{grid-row:1;grid-column:2}}
 .nt-list{display:flex;flex-direction:column;gap:4px;max-height:60vh;overflow:auto;margin:0 -4px;padding:0 4px}
@@ -2600,7 +2612,7 @@ function legOne(){
       <div id="leg-rows" class="leg-rows">${legRow()}</div><datalist id="stage-list-l">${STAGES.map(x => `<option>${esc(x)}</option>`).join('')}</datalist>
       <div><button type="button" class="btn sm" data-act="legAddRow">${ic('plus')}Tambah riwayat</button></div></div>
     <div class="form-row lm-next"><div class="field"><label for="lm-next">Langkah selanjutnya</label><input id="lm-next" name="next" placeholder="mis. Sidang pembuktian saksi"></div><div class="field"><label for="lm-nextd">Target tanggal</label><input id="lm-nextd" name="nextDate" type="date"></div></div>
-    <div class="field"><label>Penetapan PIC</label><div class="leg-radio">${me.role === 'ma' ? `<label><input type="radio" name="picMode" value="direct" checked> Langsung berlaku <span class="sub">(PIC sudah ditetapkan sebelum sistem berjalan)</span></label>` : ''}<label><input type="radio" name="picMode" value="propose" ${me.role === 'ma' ? '' : 'checked'}> Ajukan ke Managing Partner</label></div></div>
+    ${picModeField('picMode')}
     ${picFields(null)}
     ${foot('Simpan perkara terdahulu')}</form>`;
 }
@@ -2612,7 +2624,7 @@ function legBulk(){
     <div class="field"><label for="leg-paste">Atau tempel tabel di sini (termasuk baris judul kolom)</label><textarea id="leg-paste" rows="4" placeholder="${LEG_COLS.join('\t')}">${esc(LEG.fileName ? '' : LEG.src)}</textarea><div>${btn(ic('check') + 'Periksa data', 'legParse')}</div></div>
     <details class="sub"><summary>Keterangan kolom</summary><div style="line-height:1.7;margin-top:6px"><b>judul_perkara, klien</b>: wajib. Klien yang belum ada otomatis dibuat sebagai klien Case per Case.<br><b>bidang</b>: ${Object.keys(AREAS).join(', ')}.<br><b>mulai_ditangani, tanggal, target_langkah</b>: format 2025-03-17 atau 17/03/2025.<br><b>status_perkara</b>: Aktif, Menunggu, On Hold, atau Selesai. Untuk On Hold dan Selesai, uraian riwayat terakhir dipakai sebagai alasan atau hasil akhir.<br><b>pic_utama, pic_pendamping</b>: nama pengguna atau nama anggota tim; pendamping lebih dari satu dipisah tanda |.<br><b>langkah_selanjutnya, target_langkah</b>: cukup diisi di salah satu baris perkara tersebut.</div></details>
     <div id="leg-preview">${G2.length ? legPreview() : ''}</div>
-    ${G2.length ? `<div class="field"><label>Penetapan PIC</label><div class="leg-radio">${me.role === 'ma' ? `<label><input type="radio" name="legPic" value="direct" checked> Langsung berlaku</label>` : ''}<label><input type="radio" name="legPic" value="propose" ${me.role === 'ma' ? '' : 'checked'}> Ajukan ke Managing Partner</label></div></div>` : ''}
+    ${G2.length ? picModeField('legPic') : ''}
     <div class="form-foot"><button type="button" class="btn" data-act="closeModal">Batal</button><button type="button" class="btn primary" data-act="legImport" ${ok.length ? '' : 'disabled'}>Impor ${ok.length} perkara</button></div>
   </div>`;
 }
@@ -2692,6 +2704,10 @@ function legCode(area, start){
   let code; do { code = `${prefix}-${yr}-${String(n++).padStart(3, '0')}`; } while (S.matters.some(m => m.code === code));
   return code;
 }
+const picModeField = name => `<div class="field"><span class="lbl-t">Status PIC</span><div class="pic-mode" role="radiogroup" aria-label="Status PIC">
+  <label class="pm-opt"><input type="radio" name="${name}" value="direct" checked><span class="pm-box"><span class="pm-t">${ic('check')}Sudah ditetapkan</span><span class="pm-d">PIC langsung berlaku, tidak perlu persetujuan Managing Partner</span></span></label>
+  <label class="pm-opt"><input type="radio" name="${name}" value="propose"><span class="pm-box"><span class="pm-t">${ic('clock')}Perlu persetujuan</span><span class="pm-d">PIC diajukan ke Managing Partner untuk disetujui</span></span></label>
+</div></div>`;
 function legCreate(g, picMode){
   let cid = g.clientId;
   if (!cid) { const ex = S.clients.find(c => c.name.trim().toLowerCase() === g.client.trim().toLowerCase());
@@ -3943,7 +3959,7 @@ const FORMS = {
     if (d.status === 'Selesai') { if (!d.end) { toast('Isi tanggal selesai.'); return; } if (d.end > TODAY || d.end < hist[hist.length - 1].date) { toast('Tanggal selesai harus setelah riwayat terakhir dan tidak setelah hari ini.'); return; } if (!(d.result || '').trim()) { toast('Isi hasil akhir perkara.'); return; } }
     if (g.clientId && S.matters.some(m => m.clientId === g.clientId && m.title.trim().toLowerCase() === title.toLowerCase())) { toast('Perkara dengan judul dan klien ini sudah ada.'); return; }
     const ps = readSupport(f); if (ps === null) return; g.picMain = d.picMain; g.picSupport = ps;
-    const mode = (d.picMode === 'propose' || me.role !== 'ma') ? 'propose' : 'direct';
+    const mode = d.picMode === 'propose' ? 'propose' : 'direct';
     legCreate(g, mode); logAct(`menginput perkara terdahulu ${title}`);
     done(mode === 'propose' ? 'Perkara terdahulu disimpan. Usulan PIC menunggu persetujuan Managing Partner.' : 'Perkara terdahulu disimpan dan tampil di Tracking Perkara.');
   },
@@ -4263,7 +4279,7 @@ const ACTS = {
   legParse(){ const t = (document.getElementById('leg-paste') || {}).value || ''; if (!t.trim()) { toast('Tempel tabel dulu, atau pilih file CSV.'); return; } legLoadText(t, ''); },
   legImport(){
     const ok = LEG.groups.filter(g => !g.errs.length); if (!ok.length) return;
-    const mode = ((document.querySelector('input[name=legPic]:checked') || {}).value === 'propose' || me.role !== 'ma') ? 'propose' : 'direct';
+    const mode = (document.querySelector('input[name=legPic]:checked') || {}).value === 'propose' ? 'propose' : 'direct';
     const newC = new Set(ok.filter(g => g.newClient).map(g => g.client.toLowerCase())).size;
     ok.forEach(g => legCreate(g, mode)); LEG.groups = []; LEG.src = ''; LEG.fileName = '';
     logAct(`mengimpor ${ok.length} perkara terdahulu`);
