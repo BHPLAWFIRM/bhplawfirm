@@ -1486,7 +1486,7 @@ function dashMA(){
   const aktif = S.matters.filter(m => m.status === 'Aktif').length;
   return `${hello(`${p.rv} tugas menunggu review Anda. ${late.length} tugas tim melewati tenggat. ${reporters().filter(u => !dailyOf(u.id, NEXT_WD)).length} anggota belum mengirim laporan harian untuk ${fShort(NEXT_WD)}.`)}
   <div class="kpis">
-    ${kpi('Perkara aktif', aktif, `${S.matters.filter(m => m.status === 'Menunggu').length} menunggu dokumen klien · ${S.matters.filter(HOLD).length} on hold`)}
+    ${kpi('Perkara aktif', aktif, `${S.matters.filter(HOLD).length} on hold`)}
     ${kpi('Tugas terlambat', `<span class="${late.length ? 't-bad' : ''}">${late.length}</span>`, `dari ${open.length} tugas terbuka`)}
     ${(() => { const rs = reporters(), sent = rs.filter(u => dailyOf(u.id, NEXT_WD)).length; return kpi('Laporan harian ' + fShort(NEXT_WD), `${sent} <span class="sub" style="font-size:15px">/ ${rs.length}</span>`, progress(rs.length ? sent/rs.length : 0, sent < rs.length) + `<span>${sent < rs.length ? (rs.length - sent) + ' anggota belum mengirim' : 'Semua sudah mengirim'}</span>`); })()}
     ${kpi('Sidang 7 hari', ag.filter(e => e.type === 'Sidang').length, `${ag.length} agenda total`)}
@@ -1558,11 +1558,11 @@ function clientMix(){
 /* ---- Perkara ---- */
 VIEWS.matters = () => {
   let list = myMatters();
-  const counts = {Semua:list.length, Aktif:0, Menunggu:0, 'On Hold':0, Selesai:0}; list.forEach(m => counts[m.status] = (counts[m.status] || 0) + 1);
+  const counts = {Semua:list.length, Aktif:0, 'On Hold':0, Selesai:0}; list.forEach(m => counts[m.status] = (counts[m.status] || 0) + 1);
   if (ui.mFilter !== 'Semua') list = list.filter(m => m.status === ui.mFilter);
   const q = ui.mQuery.trim().toLowerCase();
   if (q) list = list.filter(m => [m.code, m.title, client(m.clientId).name, m.caseNo, m.area].join(' ').toLowerCase().includes(q));
-  return `<div class="toolbar">${seg('mFilter', ['Semua','Aktif','Menunggu','On Hold','Selesai'], counts)}
+  return `<div class="toolbar">${seg('mFilter', ['Semua','Aktif','On Hold','Selesai'], counts)}
     <div class="search">${ic('search')}<input id="q-matters" data-filter="mQuery" placeholder="Cari judul perkara, klien, nomor perkara" value="${esc(ui.mQuery)}" aria-label="Cari perkara"></div>
     <span class="grow"></span>${me.role !== 'mp' ? `<button class="btn" data-act="legacyMatter">${ic('upload')}Perkara terdahulu</button><button class="btn primary" data-act="newMatter">${ic('plus')}Perkara baru</button>` : ''}</div>
   <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Perkara</th><th>Klien</th><th>Bidang</th><th>PIC</th><th>Agenda berikut</th><th>Status</th>${me.role === 'ma' ? '<th></th>' : ''}</tr></thead><tbody>
@@ -2525,7 +2525,7 @@ function legOne(){
       <div class="field"><label for="lm-ctype">Jenis klien</label><select id="lm-ctype" name="ctype"><option>Korporasi</option><option>Perorangan</option></select><span class="hint">Dicatat sebagai klien Case per Case. Klien retainer tambahkan lewat menu Klien.</span></div></div>
     <div class="form-row"><div class="field"><label for="lm-case">Nomor perkara (jika ada)</label><input id="lm-case" name="caseNo" placeholder="123/Pdt.G/2025/PN Jkt.Sel"></div><div class="field"><label for="lm-lawan">Pihak lawan</label><input id="lm-lawan" name="lawan"></div></div>
     <div class="form-row"><div class="field"><label for="lm-start">Mulai ditangani</label><input id="lm-start" name="start" type="date" max="${TODAY}" required></div>
-      <div class="field"><label for="lm-status">Status saat ini</label><select id="lm-status" name="status"><option>Aktif</option><option>Menunggu</option><option>On Hold</option><option>Selesai</option></select></div></div>
+      <div class="field"><label for="lm-status">Status saat ini</label><select id="lm-status" name="status"><option>Aktif</option><option>On Hold</option><option>Selesai</option></select></div></div>
     <div class="field lm-hold" hidden><label for="lm-hold">Alasan on hold</label><input id="lm-hold" name="holdReason" placeholder="mis. Menunggu keputusan klien"></div>
     <div class="form-row lm-done" hidden><div class="field"><label for="lm-end">Tanggal selesai</label><input id="lm-end" name="end" type="date" max="${TODAY}"></div><div class="field"><label for="lm-result">Hasil akhir</label><input id="lm-result" name="result" placeholder="mis. Gugatan dikabulkan sebagian"></div></div>
     <div class="field"><label>Riwayat penanganan</label><span class="hint">Satu baris untuk setiap perkembangan penting, dari yang paling awal. Urutan otomatis disusun berdasarkan tanggal.</span>
@@ -2542,7 +2542,7 @@ function legBulk(){
     <div class="callout">${ic('info')}<div>Untuk memasukkan banyak perkara sekaligus. Unduh template, isi di Excel atau Google Sheets (satu baris = satu riwayat penanganan; baris dengan judul perkara dan klien yang sama digabung menjadi satu perkara), simpan sebagai CSV, lalu pilih filenya di sini. Bisa juga salin tabel dari Excel lalu tempel di kotak di bawah.</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap">${btn(ic('download') + 'Unduh template (CSV)', 'legTemplate')}<label class="btn sm" for="leg-file">${ic('upload')}Pilih file CSV</label><input type="file" id="leg-file" accept=".csv,.txt,text/csv" hidden>${LEG.fileName ? `<span class="sub" style="align-self:center">${esc(LEG.fileName)}</span>` : ''}</div>
     <div class="field"><label for="leg-paste">Atau tempel tabel di sini (termasuk baris judul kolom)</label><textarea id="leg-paste" rows="4" placeholder="${LEG_COLS.join('\t')}">${esc(LEG.fileName ? '' : LEG.src)}</textarea><div>${btn(ic('check') + 'Periksa data', 'legParse')}</div></div>
-    <details class="sub"><summary>Keterangan kolom</summary><div style="line-height:1.7;margin-top:6px"><b>judul_perkara, klien</b>: wajib. Klien yang belum ada otomatis dibuat sebagai klien Case per Case.<br><b>bidang</b>: ${Object.keys(AREAS).join(', ')}.<br><b>mulai_ditangani, tanggal, target_langkah</b>: format 2025-03-17 atau 17/03/2025.<br><b>status_perkara</b>: Aktif, Menunggu, On Hold, atau Selesai. Untuk On Hold dan Selesai, uraian riwayat terakhir dipakai sebagai alasan atau hasil akhir.<br><b>pic_utama, pic_pendamping</b>: nama pengguna atau nama anggota tim; pendamping lebih dari satu dipisah tanda |.<br><b>langkah_selanjutnya, target_langkah</b>: cukup diisi di salah satu baris perkara tersebut.</div></details>
+    <details class="sub"><summary>Keterangan kolom</summary><div style="line-height:1.7;margin-top:6px"><b>judul_perkara, klien</b>: wajib. Klien yang belum ada otomatis dibuat sebagai klien Case per Case.<br><b>bidang</b>: ${Object.keys(AREAS).join(', ')}.<br><b>mulai_ditangani, tanggal, target_langkah</b>: format 2025-03-17 atau 17/03/2025.<br><b>status_perkara</b>: Aktif, On Hold, atau Selesai. Untuk On Hold dan Selesai, uraian riwayat terakhir dipakai sebagai alasan atau hasil akhir.<br><b>pic_utama, pic_pendamping</b>: nama pengguna atau nama anggota tim; pendamping lebih dari satu dipisah tanda |.<br><b>langkah_selanjutnya, target_langkah</b>: cukup diisi di salah satu baris perkara tersebut.</div></details>
     <div id="leg-preview">${G2.length ? legPreview() : ''}</div>
     ${G2.length ? picModeField('legPic') : ''}
     <div class="form-foot"><button type="button" class="btn" data-act="closeModal">Batal</button><button type="button" class="btn primary" data-act="legImport" ${ok.length ? '' : 'disabled'}>Impor ${ok.length} perkara</button></div>
@@ -2588,7 +2588,7 @@ function legBuild(text){
     if (!map.has(key)) map.set(key, {title, client:cname, raw:[]});
     map.get(key).raw.push(r);
   });
-  const STAT = {aktif:'Aktif', menunggu:'Menunggu', 'on hold':'On Hold', onhold:'On Hold', hold:'On Hold', selesai:'Selesai'};
+  const STAT = {aktif:'Aktif', menunggu:'On Hold', 'on hold':'On Hold', onhold:'On Hold', hold:'On Hold', selesai:'Selesai'};
   const groups = [...map.values()].map(g => {
     const errs = [], warns = []; const first = k => { for (const r of g.raw) { const v = get(r, k); if (v) return v; } return ''; };
     if (!g.title) errs.push('Judul perkara kosong.'); if (!g.client) errs.push('Nama klien kosong.');
@@ -3778,7 +3778,7 @@ function openMatter(id){
       <div><span>Dibuka</span><b>${fDate(m.opened)}</b></div>
     </div>
     <div>${btn(ic('chat') + 'Buka diskusi perkara', 'chatGo', {c:'m:' + id})}</div>
-    ${me.role === 'ma' ? `<form class="toolbar" data-form="matterStatus" data-id="${id}"><label class="sub" for="ms-status">Ubah status</label><select id="ms-status" name="status" style="width:auto">${['Aktif','Menunggu','On Hold','Selesai'].map(s => `<option ${s === m.status ? 'selected' : ''}>${s}</option>`).join('')}</select><button class="btn sm primary" type="submit">Simpan</button><span class="grow"></span>${btn(ic('plus') + 'Tugas untuk perkara ini', 'newTask', {m:id})}
+    ${me.role === 'ma' ? `<form class="toolbar" data-form="matterStatus" data-id="${id}"><label class="sub" for="ms-status">Ubah status</label><select id="ms-status" name="status" style="width:auto">${['Aktif','On Hold','Selesai'].map(s => `<option ${s === m.status ? 'selected' : ''}>${s}</option>`).join('')}</select><button class="btn sm primary" type="submit">Simpan</button><span class="grow"></span>${btn(ic('plus') + 'Tugas untuk perkara ini', 'newTask', {m:id})}
       <div id="ms-hold" class="form boxed" style="padding:12px;width:100%" ${m.status === 'On Hold' ? '' : 'hidden'}><div class="form-row"><div class="field"><label for="ms-reason">Alasan on hold</label><input id="ms-reason" name="reason" placeholder="mis. Menunggu keputusan klien" value="${esc(m.hold ? m.hold.reason : '')}"></div><div class="field"><label for="ms-until">Perkiraan dilanjutkan (opsional)</label><input id="ms-until" name="until" type="date" value="${m.hold ? m.hold.until || '' : ''}"></div></div></div></form>` : ''}
     ${HOLD(m) && m.hold ? holdNote(m) : ''}
     ${(() => { const l = latest(m); return `<div class="section-t" style="display:flex;justify-content:space-between;align-items:center">Status penanganan terkini${btn('Buka tracking', 'openTrack', {id})}</div><div class="now">${l ? `<div class="now-h"><span class="num">${fDate(l.date)}</span><b>${esc(l.status)}</b></div><div style="font-size:13px">${esc(l.desc)}</div>${l.next ? `<div class="nextline"><span><span class="lbl">Selanjutnya</span> ${esc(l.next)}</span>${l.nextDate ? dueChip(l.nextDate, m.status === 'Selesai') : ''}</div>` : ''}` : '<span class="sub">Belum ada catatan penanganan.</span>'}</div>`; })()}
@@ -4680,7 +4680,12 @@ Object.keys(OPEN).forEach(k => { if (!ACTS[k]) ACTS[k] = d => OPEN[k](d); });
 
 /* ============ Events & render ============ */
 const root = document.getElementById('root');
-function render(){ root.innerHTML = me ? renderApp() : renderLogin(); if (me && ui.view === 'chat') postChat(); }
+/* Status "Menunggu" sudah dihapus: perkara lama berstatus Menunggu dipindahkan ke On Hold */
+function migrateMenunggu(){ let ch = false;
+  (S.matters || []).forEach(m => { if (m.status === 'Menunggu') { m.status = 'On Hold'; m.hold = m.hold || {reason:'Menunggu tindak lanjut (dipindahkan dari status Menunggu).', since:TODAY, until:'', by:''}; ch = true; } });
+  if (ui.mFilter === 'Menunggu') ui.mFilter = 'On Hold';
+  if (ch) save(); }
+function render(){ if (S) migrateMenunggu(); root.innerHTML = me ? renderApp() : renderLogin(); if (me && ui.view === 'chat') postChat(); }
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
