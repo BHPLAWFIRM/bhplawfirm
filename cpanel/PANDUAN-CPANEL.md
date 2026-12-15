@@ -13,7 +13,7 @@ Versi ini menyimpan semua data (klien, perkara, tugas, tagihan, laporan harian, 
    - Add New User, misalnya `bhpapp`, dengan kata sandi kuat.
    - Add User To Database: pilih pengguna dan database tadi, centang **ALL PRIVILEGES**.
 2. **Unggah file.** Buka **File Manager**, masuk ke `public_html` (atau buat subfolder, misalnya `public_html/desk`), lalu unggah `bhp-lawyer-desk-cpanel.zip` dan pilih **Extract**.
-3. **Isi konfigurasi.** Di folder `api`, salin `config.sample.php` menjadi `config.php`, lalu edit isinya: nama database, nama pengguna, dan kata sandi database dari langkah 1.
+3. **Hubungkan database.** Buka `https://domainanda.com/api/setup.php`, isi nama database, nama pengguna, dan kata sandi database dari langkah 1, lalu klik **Uji koneksi dan simpan**. File `api/config.php` dibuat otomatis setelah koneksi berhasil, dan halaman setup terkunci. Setelah itu hapus `api/setup.php`. (Cara manual: salin `config.sample.php` menjadi `config.php` lalu edit isinya.)
 4. **(Opsional) Impor tabel.** Tabel dibuat otomatis saat aplikasi pertama dibuka. Kalau ingin membuatnya manual, buka **phpMyAdmin**, pilih database, tab **Import**, lalu pilih `database.sql`.
 5. **Aktifkan HTTPS.** Pastikan SSL aktif, lalu hapus tanda `#` pada tiga baris terakhir `.htaccess` agar semua akses dialihkan ke `https://`.
 6. **Buka aplikasi** di alamat situs (misalnya `https://domainanda.com/desk/`). Akun awal sudah tersedia: `yudha`, `budihardjo`, `felicia`, `jessica`, `tiur`, `syahdhan`. Setiap orang membuat kata sandinya sendiri saat masuk pertama kali.
@@ -37,6 +37,7 @@ Versi ini menyimpan semua data (klien, perkara, tugas, tagihan, laporan harian, 
 |---|---|
 | `index.html` | Aplikasi |
 | `api/index.php` | API server (login, simpan dan ambil data) |
+| `api/setup.php` | Halaman pengaturan database sekali pakai (hapus setelah selesai) |
 | `api/config.sample.php` | Contoh konfigurasi database (salin menjadi `config.php`) |
 | `database.sql` | Struktur tabel untuk impor manual (opsional) |
 | `.htaccess`, `api/.htaccess` | Pengaturan keamanan Apache |

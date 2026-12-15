@@ -17,7 +17,7 @@ function out(int $code, array $body): void {
 }
 
 $cfgFile = __DIR__ . '/config.php';
-if (!is_file($cfgFile)) out(500, ['error' => 'Server belum dikonfigurasi: salin api/config.sample.php menjadi api/config.php lalu isi data database.']);
+if (!is_file($cfgFile)) out(500, ['error' => 'Database belum diatur. Buka alamat situs/api/setup.php untuk mengaturnya.']);
 $CFG = require $cfgFile;
 if (!is_array($CFG)) out(500, ['error' => 'api/config.php tidak valid: file harus diawali <?php dan berisi return [ ... ]; seperti contoh.']);
 if (!extension_loaded('pdo_mysql')) out(500, ['error' => 'Ekstensi PHP pdo_mysql belum aktif. Aktifkan di cPanel > Select PHP Version > Extensions (centang pdo_mysql / nd_pdo_mysql).']);
@@ -49,7 +49,7 @@ try {
         1698 => 'akses ditolak untuk pengguna ini. Gunakan pengguna database yang dibuat di cPanel, bukan root.',
     ];
     error_log('BHP Lawyer Desk DB: ' . $e->getMessage());
-    out(500, ['error' => 'Tidak dapat terhubung ke database' . ($code ? ' (kode ' . $code . ')' : '') . ': ' . ($why[$code] ?? 'periksa isi api/config.php.')]);
+    out(500, ['error' => 'Tidak dapat terhubung ke database' . ($code ? ' (kode ' . $code . ')' : '') . ': ' . ($why[$code] ?? 'periksa isi api/config.php.') . ' Perbaiki lewat alamat situs/api/setup.php.']);
 }
 
 function migrate(PDO $pdo, string $P): void {
