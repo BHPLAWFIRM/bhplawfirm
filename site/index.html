@@ -1644,7 +1644,7 @@ function nextFields(m, u){
 function openTrack(id, focusForm){
   const m = matter(id); const c = client(m.clientId); const ups = sortedUpdates(m); const open = m.status !== 'Selesai';
   openModal('Tracking perkara', `
-    <div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h2 style="font-size:18px">${esc(m.title)}</h2>${pill(c.engagement)}${pill(m.status)}</div><div class="sub" style="margin-top:4px">${esc(c.name)} · ${m.area}${m.caseNo ? ' · ' + esc(m.caseNo) : ''}</div></div>
+    <div><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h2 style="font-size:18px">${esc(m.title)}</h2>${pill(c.engagement)}${pill(m.status)}${me.role !== 'mp' ? `<span style="flex:1"></span>${btn(ic('edit') + 'Ubah judul / data', 'editMatter', {id:m.id, back:'track'})}` : ''}</div><div class="sub" style="margin-top:4px">${esc(c.name)} · ${m.area}${m.caseNo ? ' · ' + esc(m.caseNo) : ''}</div></div>
     ${picBlock(m)}
     ${canUpdate(m) ? `<div class="section-t">Tambah update penanganan</div>
     <form class="form boxed" style="padding:14px" data-form="addUpdate" data-id="${id}">
@@ -3669,7 +3669,7 @@ function openMatter(id){
   const ev = S.events.filter(e => e.matterId === id && e.date >= TODAY).sort(byDT);
   const showMoney = me.role !== 'associate';
   openModal('Detail perkara', `
-    <div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="font-size:19px">${esc(m.title)}</h2>${pill(m.status)}${me.role === 'ma' ? `<span style="flex:1"></span>${btn(ic('trash') + 'Hapus perkara', 'askDelMatter', {id:m.id}, 'danger')}` : ''}</div><div class="sub" style="margin-top:4px">${esc(c.name)} · ${m.area}</div></div>
+    <div><div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><h2 style="font-size:19px">${esc(m.title)}</h2>${pill(m.status)}<span style="flex:1"></span>${me.role !== 'mp' ? btn(ic('edit') + 'Ubah data perkara', 'editMatter', {id:m.id}) : ''}${me.role === 'ma' ? btn(ic('trash') + 'Hapus perkara', 'askDelMatter', {id:m.id}, 'danger') : ''}</div><div class="sub" style="margin-top:4px">${esc(c.name)} · ${m.area}</div></div>
     <div class="kv">
       <div><span>Nomor perkara</span><b class="mono">${esc(m.caseNo || 'Non-litigasi')}</b></div>
       <div><span>Pihak lawan / lawan transaksi</span><b>${esc(m.lawan || '-')}</b></div>
@@ -4118,6 +4118,14 @@ const FORMS = {
     S.events = S.events.filter(x => x.id !== e.id);
     logAct(`menghapus agenda ${e.title}`, e.matterId ? {view:'calendar', m:e.matterId} : undefined); done('Agenda dihapus' + (lk ? '. Langkah di tracking tetap ada sebagai target.' : ''));
   },
+  editMatter(d, f){
+    const m = matter(f.dataset.id); if (!m || me.role === 'mp') return;
+    const title = (d.title || '').trim(); if (!title) { toast('Judul perkara tidak boleh kosong.'); return; }
+    if (S.matters.some(x => x.id !== m.id && x.clientId === m.clientId && x.title.trim().toLowerCase() === title.toLowerCase())) { toast('Klien ini sudah punya perkara dengan judul yang sama.'); return; }
+    const old = m.title; Object.assign(m, {title, area:d.area, caseNo:(d.caseNo || '').trim(), lawan:(d.lawan || '').trim()});
+    logAct(old !== title ? `mengubah judul perkara "${old}" menjadi "${title}"` : `memperbarui data perkara ${title}`, {view:'tracking', m:m.id});
+    save(); render(); if (f.dataset.back === 'track') openTrack(m.id); else openMatter(m.id); toast('Data perkara diperbarui');
+  },
   editUpdate(d, f){
     const m = matter(f.dataset.id); const u = (m.updates || []).find(x => x.id === f.dataset.u);
     if (!u || !canDelUpdate(m, u)) { toast('Catatan ini tidak dapat diubah.'); return; }
@@ -4463,6 +4471,16 @@ const ACTS = {
       <div class="form-foot"><button type="button" class="btn" data-act="backTrack" data-id="${m.id}">Batal</button><button class="btn danger" type="submit">${ic('trash')}Hapus catatan</button></div></form>`);
   },
   backTrack(d){ closeModal(); openTrack(d.id); },
+  editMatter(d){
+    const m = matter(d.id); if (!m || me.role === 'mp') return;
+    openModal('Ubah data perkara', `<form class="form" data-form="editMatter" data-id="${m.id}" data-back="${d.back || ''}">
+      <div class="field"><label for="em-title">Judul perkara</label><input id="em-title" name="title" required maxlength="200" value="${esc(m.title)}"></div>
+      <div class="form-row"><div class="field"><label for="em-area">Bidang</label><select id="em-area" name="area">${Object.keys(AREAS).map(a => `<option ${a === m.area ? 'selected' : ''}>${a}</option>`).join('')}</select></div>
+      <div class="field"><label for="em-case">Nomor perkara (jika ada)</label><input id="em-case" name="caseNo" value="${esc(m.caseNo || '')}" placeholder="123/Pdt.G/2026/PN Jkt.Sel"></div></div>
+      <div class="field"><label for="em-lawan">Pihak lawan / lawan transaksi</label><input id="em-lawan" name="lawan" value="${esc(m.lawan || '')}"></div>
+      <div class="note">Judul baru langsung dipakai di tracking, kalender, tagihan, laporan harian, dan semua laporan PDF.</div>
+      <div class="form-foot"><button type="button" class="btn" data-act="${d.back === 'track' ? 'backTrack' : 'openMatter'}" data-id="${m.id}">Batal</button><button class="btn primary" type="submit">Simpan perubahan</button></div></form>`);
+  },
   editUpdate(d){
     const m = matter(d.id); const u = (m.updates || []).find(x => x.id === d.u); if (!u || !canDelUpdate(m, u)) return;
     openModal('Ubah catatan penanganan', `<form class="form" data-form="editUpdate" data-id="${m.id}" data-u="${u.id}">
