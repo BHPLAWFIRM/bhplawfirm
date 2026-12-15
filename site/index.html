@@ -277,6 +277,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .btn.block{width:100%;padding:11px 14px}
 
 .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:var(--surface-2);color:var(--muted);white-space:nowrap}
+.pay-mk{display:flex;flex-direction:column;align-items:flex-start;gap:4px}
 .pill::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 .pill.ok{color:var(--ok);background:var(--ok-soft)}
 .pill.warn{color:var(--warn);background:var(--warn-soft)}
@@ -1098,6 +1099,22 @@ const termOfInv = i => { const m = i.matterId && matter(i.matterId); return m &&
 const feeStats = m => { const f = m.fee; if (!f) return null; const invs = f.terms.map(t => termInv(t)).filter(Boolean);
   return {total:f.total, billed:sum(invs, i => i.amount), paid:sum(invs.filter(i => i.status === 'Lunas'), i => i.amount), next:f.terms.find(t => !termInv(t))}; };
 const effInv = i => (i.status === 'Terkirim' && i.due < TODAY) ? 'Jatuh Tempo' : i.status;
+/* Penanda pembayaran klien: dari semua invoice yang sudah dikirim ke klien */
+const payMark = c => { const inv = S.invoices.filter(i => i.clientId === c.id);
+  const un = inv.filter(i => i.status === 'Terkirim'), od = un.filter(i => i.due < TODAY), paid = inv.filter(i => i.status === 'Lunas');
+  if (od.length) return {t:'Lewat jatuh tempo', k:'bad', sub:`${od.length} invoice · ${rpS(sum(od, i => i.amount))}`};
+  if (un.length) return {t:'Belum dibayar', k:'warn', sub:`${un.length} invoice · ${rpS(sum(un, i => i.amount))}`};
+  if (paid.length) return {t:'Lunas', k:'ok', sub:'Semua tagihan sudah dibayar'};
+  return {t:'Belum ada tagihan', k:'', sub:''}; };
+/* Khusus retainer bulanan: status tagihan retainer bulan berjalan */
+const retMonthMark = (c, ym) => { ym = ym || CUR_YM; if (!c.retainer || payTerm(c.retainer)) return null;
+  const i = S.invoices.filter(x => x.clientId === c.id && x.basis === 'Retainer bulanan' && x.issued.slice(0,7) === ym).sort((a, b) => b.issued.localeCompare(a.issued))[0];
+  const lbl = 'Retainer ' + ymLabel(ym).split(' ')[0];
+  if (!i || i.status === 'Ditolak') return {t:`${lbl}: belum ditagih`, k:''};
+  if (i.status === 'Lunas') return {t:`${lbl}: lunas`, k:'ok'};
+  if (i.status === 'Terkirim') return i.due < TODAY ? {t:`${lbl}: lewat jatuh tempo`, k:'bad'} : {t:`${lbl}: belum dibayar`, k:'warn'};
+  return {t:`${lbl}: menunggu persetujuan`, k:'info'}; };
+const payPill = o => o ? `<span class="pill ${o.k}">${esc(o.t)}</span>` : '';
 const dailyOf = (u, d) => S.dailies.find(x => x.userId === u && x.date === d);
 const reporters = () => S.users.filter(u => u.active && u.role !== 'mp');
 const associates = () => S.users.filter(u => u.role === 'associate' && u.active);
@@ -1772,7 +1789,7 @@ VIEWS.retainer = () => {
     ${kpi('Kuota habis', full.length, full.length ? full.map(r => `${esc(r.c.name)}: ${esc(r.sv.name)}`).join(', ') : 'Belum ada kuota yang habis')}
     ${kpi('Melebihi kuota', `<span class="${over.length ? 't-bad' : ''}">${over.length}</span>`, over.length ? over.map(r => `${esc(r.c.name)}: ${esc(r.sv.name)} (+${r.u - r.sv.quota})`).join(', ') : 'Semua dalam kuota')}
   </div>
-  <div class="q-grid">${shown.map(c => `<section class="panel q-card"><div class="panel-h q-head"><div><h3>${esc(c.name)}</h3><div class="sub">Kontrak ${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}${me.role !== 'associate' ? ` · ${retPayText(c.retainer)}${retNextTerm(c.retainer) ? ` · termin berikutnya: ${esc(retNextTerm(c.retainer).name)}${retNextTerm(c.retainer).date ? ` (${fShort(retNextTerm(c.retainer).date)})` : ''}` : ''}` : ''}</div></div>${pill(contractState(c))}</div>${quotaRows(c, ym)}<div class="panel-b" style="border-top:1px solid var(--line);padding-block:10px;display:flex;gap:6px;flex-wrap:wrap">${canLog ? btn(ic('plus') + 'Catat pemakaian', 'logUsage', {c:c.id}, 'ghost') : ''}${btn(ic('download') + 'Laporan PDF', 'quotaPdf', {c:c.id}, 'ghost')}${me.role === 'ma' ? btn(ic('refresh') + 'Perbarui kontrak', 'renewRet', {id:c.id}, 'ghost') : ''}</div></section>`).join('') || `<section class="panel">${empty('Belum ada klien retainer.')}</section>`}</div>
+  <div class="q-grid">${shown.map(c => `<section class="panel q-card"><div class="panel-h q-head"><div><h3>${esc(c.name)}</h3><div class="sub">Kontrak ${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}${me.role !== 'associate' ? ` · ${retPayText(c.retainer)}${retNextTerm(c.retainer) ? ` · termin berikutnya: ${esc(retNextTerm(c.retainer).name)}${retNextTerm(c.retainer).date ? ` (${fShort(retNextTerm(c.retainer).date)})` : ''}` : ''}` : ''}</div></div><div class="pay-mk" style="align-items:flex-end">${pill(contractState(c))}${me.role !== 'associate' ? payPill(retMonthMark(c, ym) || payMark(c)) : ''}</div></div>${quotaRows(c, ym)}<div class="panel-b" style="border-top:1px solid var(--line);padding-block:10px;display:flex;gap:6px;flex-wrap:wrap">${canLog ? btn(ic('plus') + 'Catat pemakaian', 'logUsage', {c:c.id}, 'ghost') : ''}${btn(ic('download') + 'Laporan PDF', 'quotaPdf', {c:c.id}, 'ghost')}${me.role === 'ma' ? btn(ic('refresh') + 'Perbarui kontrak', 'renewRet', {id:c.id}, 'ghost') : ''}</div></section>`).join('') || `<section class="panel">${empty('Belum ada klien retainer.')}</section>`}</div>
   ${panel(`Catatan pemakaian, ${ymLabel(ym)}`, `<div class="tbl-wrap"><table><thead><tr><th>Tanggal</th><th>Klien</th><th>Jasa hukum</th><th>Uraian</th><th>Perkara</th><th class="right">Jumlah</th><th>Dicatat oleh</th><th></th></tr></thead><tbody>
     ${log.map(u => { const c = client(u.clientId); const sv = c.retainer?.services.find(x => x.name === u.service);
       return `<tr><td class="num">${fShort(u.date)}</td><td style="min-width:150px">${esc(c.name)}</td><td>${esc(u.service)}</td><td style="min-width:220px">${esc(u.title)}</td><td>${u.matterId ? `${esc(matter(u.matterId)?.title || '-')}` : '<span class="sub">-</span>'}</td><td class="right num">${u.qty} ${esc(sv ? sv.unit : usageUnit(u, c))}</td><td>${esc(user(u.by)?.short || '-')}</td><td>${me.role === 'ma' || u.by === me.id ? `<div class="acts">${btn(ic('trash'), 'delUsage', {id:u.id}, 'ghost')}</div>` : ''}</td></tr>`; }).join('') || emptyRow(8, 'Belum ada pemakaian tercatat di bulan ini.')}
@@ -1875,8 +1892,10 @@ const kvTable = (doc, y, rows) => { doc.autoTable({theme:'plain', styles:{font:'
 function buildMatterPDF(m){
   const doc = pdfNew('portrait'); doc.__wm = WM; doc.__top = 24; const c = client(m.clientId); const ups = sortedUpdates(m); const l = ups[0];
   const pm = user(m.picMain)?.short || '-', ps = (m.picSupport || []).map(id => user(id)?.short).filter(Boolean).join(', ') || '-';
-  let y = bHead(doc, 'LAPORAN PERKARA', 'Laporan Perkembangan Perkara', m.title + ' - ' + c.name, printMeta(), 'Rahasia');
+  let y = bHead(doc, 'LAPORAN PERKARA', 'Laporan Perkembangan Perkara', m.title + ' - ' + c.name, printMeta(), 'Rahasia - untuk internal firma');
   const late = l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0; const ag = nextEvent(m);
+  y = pdfPara(doc, y, 'Dengan hormat,', 10);
+  y = pdfPara(doc, y - 1, `Bersama ini kami sampaikan laporan perkembangan perkara **${m.title}** untuk klien **${c.name}** per tanggal **${fDate(TODAY)}**. Laporan ini memuat informasi perkara, status penanganan terkini, langkah dan agenda selanjutnya, serta riwayat penanganan${c.engagement === 'Retainer' && c.retainer ? ' dan pemakaian kuota retainer' : ''}. Perkara saat ini berstatus **${m.status}** dan ditangani oleh **${pm}**${ps !== '-' ? ` bersama ${ps}` : ''}.`, 10);
   y = bTiles(doc, y, [['Status perkara', m.status, m.caseNo || m.area, 'gold'], ['PIC Utama', pm, ps !== '-' ? 'Pendamping: ' + ps : 'Tanpa pendamping'],
     (() => { const {step, agenda} = nextPlan(m); const dt = step && step.date ? step.date : agenda ? agenda.date : '';
       return ['Langkah & agenda selanjutnya', dt ? fDate(dt) : '-', late ? `Terlambat ${-daysFrom(l.nextDate)} hari` : step ? (step.type || 'Target penyelesaian') + (step.time ? ', ' + step.time + ' WIB' : '') : agenda ? agenda.type : 'Belum ditentukan', late ? 'bad' : '']; })()], 3);
@@ -1894,12 +1913,16 @@ function buildMatterPDF(m){
   y = pdfPara(doc, y, ups.length ? `${ups.length} catatan penanganan, diurutkan dari yang paling awal.` : 'Belum ada catatan penanganan.', 9.5);
   if (ups.length) y = tbl(doc, y, ['Tanggal','Status','Uraian','Langkah & agenda selanjutnya','Dicatat oleh'],
     ups.slice().reverse().map(u => [fDate(u.date), u.status, u.desc, (u.agType ? u.agType + ': ' : '') + (u.next || '-') + (u.nextDate ? '\nTarget: ' + fDate(u.nextDate) + (u.nextTime ? ', ' + u.nextTime + ' WIB' : '') : ''), user(u.by)?.short || '-']),
-    {0:{cellWidth:22}, 1:{cellWidth:28}, 3:{cellWidth:44}, 4:{cellWidth:26}});
+    {0:NW(), 1:NW({fontStyle:'bold', textColor:NAVY}), 3:{cellWidth:44}, 4:{cellWidth:26, halign:'left'}});
   if (c.engagement === 'Retainer' && c.retainer) {
     y = wHeading(doc, wNeed(doc, y, 50), 5, 'Pemakaian kuota retainer ' + ymLabel(CUR_YM));
     y = qMeters(doc, y + 1, c, CUR_YM);
   }
-  bFinish(doc, 'Laporan Perkara - ' + m.title, 'Rahasia');
+  y = wNeed(doc, y + 4, 76);
+  y = pdfPara(doc, y, 'Demikian laporan perkembangan perkara ini kami sampaikan dengan hormat sebagai bahan perhatian dan pertimbangan **Bapak dan Ibu Managing Partner**. Apabila terdapat hal yang memerlukan penjelasan atau tindak lanjut, kami dengan senang hati siap menyampaikannya. Atas perhatian, arahan, dan persetujuan Bapak dan Ibu, kami mengucapkan terima kasih.', 10);
+  { const u = user(m.picMain); const tiur = u && /^Tiur\b/.test(u.name || '');
+    wSign(doc, y + 2, [{cap:'Disusun oleh,', name:tiur ? SIGNERS[0].name : (u ? u.name : '-'), role:u ? catOf(u) : '', img:tiur ? SIGN_TIUR : null}, SIGNERS[1], SIGNERS[2]]); }
+  bFinish(doc, 'Laporan Perkara - ' + m.title, 'Rahasia - untuk internal firma');
   return doc;
 }
 function buildSummaryPDF(list){
@@ -2794,9 +2817,9 @@ VIEWS.clients = () => {
     ${kpi('Melewati kuota layanan bulan ini', `<span class="${over.length ? 't-bad' : ''}">${over.length}</span>`, over.length ? over.map(c => esc(c.name)).join(', ') : 'Semua klien retainer masih dalam kuota')}
   </div>
   <div class="toolbar">${seg('cFilter', ['Semua','Retainer','Case per Case'], counts)}<span class="grow"></span>${me.role === 'ma' ? `<button class="btn primary" data-act="newClient">${ic('plus')}Klien baru</button>` : ''}</div>
-  <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Klien</th><th>Kategori</th><th class="right">Retainer per bulan</th><th style="min-width:200px">Kuota jasa hukum bulan ini</th><th>Kontrak s.d.</th><th class="right">Perkara aktif</th><th class="right">Piutang</th>${me.role === 'ma' ? '<th></th>' : ''}</tr></thead><tbody>
+  <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Klien</th><th>Kategori &amp; pembayaran</th><th class="right">Fee retainer</th><th style="min-width:200px">Kuota jasa hukum bulan ini</th><th>Kontrak s.d.</th><th class="right">Perkara aktif</th><th class="right">Piutang</th>${me.role === 'ma' ? '<th></th>' : ''}</tr></thead><tbody>
   ${list.map(c => { const act = S.matters.filter(m => m.clientId === c.id && m.status === 'Aktif').length; const ar = sum(S.invoices.filter(i => i.clientId === c.id && i.status === 'Terkirim'), i => i.amount); const od = S.invoices.some(i => i.clientId === c.id && effInv(i) === 'Jatuh Tempo'); const R = c.engagement === 'Retainer';
-    return `<tr class="click" data-act="openClient" data-id="${c.id}"><td style="min-width:210px"><div class="strong">${esc(c.name)}</div><div class="sub">${c.type} · ${esc(c.industry)} · PIC ${esc(c.pic)}</div></td><td>${pill(c.engagement)}</td><td class="right num">${R ? rp(c.retainer.fee) : '<span class="sub">-</span>'}</td><td>${retCell(c)}</td><td class="num ${R && daysFrom(c.retainer.end) <= 60 ? 't-bad' : ''}">${R ? fDate(c.retainer.end) : '<span class="sub">Per perkara</span>'}</td><td class="right num">${act}</td><td class="right num ${od ? 't-bad' : ''}">${ar ? rp(ar) : '-'}</td>${me.role === 'ma' ? `<td class="right"><button class="icon-btn" data-act="askDelClient" data-id="${c.id}" aria-label="Hapus" title="Hapus" style="color:var(--bad)">${ic('trash')}</button></td>` : ''}</tr>`; }).join('') || emptyRow(me.role === 'ma' ? 8 : 7, 'Tidak ada klien di kategori ini.')}
+    return `<tr class="click" data-act="openClient" data-id="${c.id}"><td style="min-width:210px"><div class="strong">${esc(c.name)}</div><div class="sub">${c.type} · ${esc(c.industry)} · PIC ${esc(c.pic)}</div></td><td><div class="pay-mk">${pill(c.engagement)}${payPill(payMark(c))}${R ? payPill(retMonthMark(c)) : ''}</div></td><td class="right num">${R ? (payTerm(c.retainer) ? `${rpS(c.retainer.fee)}<div class="sub">per kontrak, termin</div>` : `${rp(c.retainer.fee)}<div class="sub">per bulan</div>`) : '<span class="sub">-</span>'}</td><td>${retCell(c)}</td><td class="num ${R && daysFrom(c.retainer.end) <= 60 ? 't-bad' : ''}">${R ? fDate(c.retainer.end) : '<span class="sub">Per perkara</span>'}</td><td class="right num">${act}</td><td class="right num ${od ? 't-bad' : ''}">${ar ? rp(ar) : '-'}</td>${me.role === 'ma' ? `<td class="right"><button class="icon-btn" data-act="askDelClient" data-id="${c.id}" aria-label="Hapus" title="Hapus" style="color:var(--bad)">${ic('trash')}</button></td>` : ''}</tr>`; }).join('') || emptyRow(me.role === 'ma' ? 8 : 7, 'Tidak ada klien di kategori ini.')}
   </tbody></table></div></section>`;
 };
 
@@ -3667,11 +3690,11 @@ const SIGNERS = [
   {cap:'Disetujui oleh,', name:'Felicia Mei Hardisurjo, BBA., MIE.', role:''},
   {cap:'Disetujui oleh,', name:'Budihardjo Hardisurjo, B.Sc., S.H., M.H.', role:'Managing Partner'},
 ];
-function wSign(doc, y){
+function wSign(doc, y, signers){ signers = signers || SIGNERS;
   const W = doc.internal.pageSize.getWidth(), gap = 8, cw = (W - 2*WM - gap * 2) / 3;
   doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...INK);
   doc.text('Hormat kami,', WM, y + 3); y += 9;
-  SIGNERS.forEach((s, k) => {
+  signers.forEach((s, k) => {
     const x0 = WM + k * (cw + gap);
     doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(...GREY); doc.text(s.cap, x0, y);
     if (s.img) { try { const ih = 17, iw = ih * 235 / 133; doc.addImage(s.img, 'PNG', x0 + 2, y + 3, Math.min(iw, cw - 4), ih); } catch (e) {} }
@@ -3714,7 +3737,7 @@ function buildWeeklyPDF(ids){
   }
   ids.forEach((id, k) => { const r = REPORTS.find(z => z.id === id); y = wHeading(doc, y, one ? 0 : k + 1, r.name); y = WSEC[id](doc, x, y); });
   if (!one) {
-    y = wNeed(doc, y + 4, 92);
+    y = wNeed(doc, y + 4, 76);
     y = pdfPara(doc, y, 'Demikian laporan mingguan ini kami sampaikan dengan hormat sebagai bahan perhatian dan pertimbangan **Bapak dan Ibu Managing Partner**. Apabila terdapat hal yang memerlukan penjelasan atau tindak lanjut, kami dengan senang hati siap menyampaikannya. Atas perhatian, arahan, dan persetujuan Bapak dan Ibu, kami mengucapkan terima kasih.', 10);
     y = wSign(doc, y + 2);
     doc.setPage(toc.page);
@@ -3808,7 +3831,7 @@ function openClient(id){
   const ms = S.matters.filter(m => m.clientId === id);
   const inv = S.invoices.filter(i => i.clientId === id).sort((a,b) => b.issued.localeCompare(a.issued));
   openModal(c.name, `
-    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${pill(c.engagement)}<span class="sub">${c.type} · ${esc(c.industry)}</span><span class="grow" style="flex:1"></span>${me.role === 'ma' ? btn('Ubah data klien', 'editClient', {id:c.id}) + btn(ic('trash') + 'Hapus klien', 'askDelClient', {id:c.id}, 'danger') : ''}</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">${pill(c.engagement)}${me.role !== 'associate' ? payPill(payMark(c)) + payPill(retMonthMark(c)) : ''}<span class="sub">${c.type} · ${esc(c.industry)}</span><span class="grow" style="flex:1"></span>${me.role === 'ma' ? btn('Ubah data klien', 'editClient', {id:c.id}) + btn(ic('trash') + 'Hapus klien', 'askDelClient', {id:c.id}, 'danger') : ''}</div>
     ${c.engagement === 'Retainer' ? `<div class="kv"><div><span>${payTerm(c.retainer) ? 'Nilai kontrak retainer' : 'Retainer per bulan'}</span><b class="num">${rp(c.retainer.fee)}</b></div><div><span>Skema pembayaran</span><b>${payTerm(c.retainer) ? `Per termin (${(c.retainer.terms || []).length} termin)` : 'Per bulan'}</b></div><div><span>Periode kontrak</span><b>${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}</b></div><div><span>Status kontrak</span><b>${pill(contractState(c))}</b></div></div>
     <div class="section-t" style="display:flex;justify-content:space-between;align-items:center">Kuota jasa hukum, ${ymLabel(CUR_YM)}<span style="display:flex;gap:6px;flex-wrap:wrap">${btn(ic('download') + 'Laporan kuota', 'quotaPdf', {c:c.id, ym:CUR_YM})}${me.role !== 'mp' ? btn(ic('plus') + 'Catat pemakaian', 'logUsage', {c:c.id}) : ''}${me.role === 'ma' ? btn(ic('refresh') + 'Perbarui kontrak', 'renewRet', {id:c.id}) : ''}</span></div><div class="boxed">${quotaRows(c, CUR_YM)}</div>${me.role !== 'associate' ? retTermsBox(c) : ''}${retHistory(c)}` : `<div class="note">Klien case per case ditagih per perkara, berdasarkan jam kerja atau fee yang disepakati untuk masing-masing perkara.</div>`}
     <div class="kv"><div><span>Jenis</span><b>${c.type}</b></div><div><span>Industri</span><b>${esc(c.industry)}</b></div><div><span>PIC</span><b>${esc(c.pic)}</b></div><div><span>Klien sejak</span><b>${fDate(c.since)}</b></div><div><span>Total dibayar</span><b class="num">${rp(sum(inv.filter(i => i.status === 'Lunas'), i => i.amount))}</b></div></div>
