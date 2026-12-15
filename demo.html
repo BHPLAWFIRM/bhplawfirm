@@ -427,6 +427,13 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .tl-b{display:flex;flex-direction:column;gap:4px;min-width:0;font-size:13px}
 .tl-b b{font-size:13.5px}
 .svc-list{display:flex;flex-direction:column;gap:8px}
+.legacy-tag{color:var(--accent);font-weight:600}
+.ti-rows{display:flex;flex-direction:column;gap:10px;margin:6px 0}
+.ti-row{border:1px solid var(--line);border-radius:10px;padding:10px 12px;background:var(--surface-2, #f8f9fc);display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px 10px;align-items:end;position:relative}
+.ti-row .field{margin:0}.ti-row label{font-size:11.5px}
+.ti-row .ti-wide{grid-column:span 2}
+.ti-row .ti-head{grid-column:1 / -1;display:flex;justify-content:space-between;align-items:center;font-weight:600;font-size:13px}
+@media (max-width:640px){.ti-row{grid-template-columns:1fr 1fr}.ti-row .ti-wide{grid-column:1 / -1}}
 .trm-row{display:grid;grid-template-columns:minmax(0,1fr) 130px 142px 38px;gap:8px;align-items:center}
 .svc-row{display:grid;grid-template-columns:minmax(0,1fr) 84px 108px 38px;gap:8px;align-items:center}
 .q-card{overflow:hidden}.q-head{background:var(--accent-soft);border-bottom:1px solid var(--bar);border-left:4px solid var(--accent)}.q-head h3{color:var(--accent)}.q-head .sub{color:var(--fg);opacity:.75}
@@ -3036,7 +3043,7 @@ function invActions(i){
 function invoiceTable(list, compact){
   return `<div class="tbl-wrap"><table class="no-auto"><thead><tr><th class="right" style="width:44px">No</th><th>No. invoice</th><th>Klien</th>${compact ? '' : '<th>Perkara / dasar</th><th>Tanggal issue</th>'}<th>Jatuh tempo</th><th class="right">Jumlah</th><th>Status</th><th class="right">Aksi</th></tr></thead><tbody>
   ${list.map((i, k) => { const c = client(i.clientId); const od = effInv(i) === 'Jatuh Tempo';
-    return `<tr><td class="right num sub">${k + 1}</td><td class="mono" style="white-space:nowrap">${esc(i.no)}</td><td style="min-width:170px">${esc(c.name)}<div class="sub">${esc(c.engagement || '')}</div></td>${compact ? '' : `<td style="min-width:240px">${i.matterId ? `<div class="strong" style="font-weight:500">${esc(matter(i.matterId)?.title || '-')}</div>` : ''}<div class="sub">${esc(i.basis || '')}${!i.matterId && i.basis === 'Fee perkara' ? ' · perkara terdahulu' : ''}${termOfInv(i) ? ' · ' + esc(termLabel(matter(i.matterId), termOfInv(i)).split(':')[0]) : ''}${i.basis === 'Retainer termin' && retTermOf(i) ? ' · ' + esc(retTermOf(i).name) : ''}</div></td><td class="num">${fDate(i.issued)}</td>`}<td class="num ${od ? 't-bad' : ''}">${fDate(i.due)}</td><td class="right num strong">${rp(i.amount)}</td><td>${pill(effInv(i))}</td><td>${invActions(i)}</td></tr>`; }).join('') || emptyRow(compact ? 7 : 9, 'Tidak ada tagihan di sini.')}
+    return `<tr><td class="right num sub">${k + 1}</td><td class="mono" style="white-space:nowrap">${esc(i.no)}</td><td style="min-width:170px">${esc(c.name)}<div class="sub">${esc(c.engagement || '')}</div></td>${compact ? '' : `<td style="min-width:240px">${i.matterId ? `<div class="strong" style="font-weight:500">${esc(matter(i.matterId)?.title || '-')}</div>` : ''}<div class="sub">${esc(i.basis || '')}${!i.matterId && i.basis === 'Fee perkara' ? ' · perkara terdahulu' : ''}${i.legacy ? ' · <span class="legacy-tag">tagihan terdahulu</span>' + (i.note ? ' · ' + esc(i.note) : '') : ''}${termOfInv(i) ? ' · ' + esc(termLabel(matter(i.matterId), termOfInv(i)).split(':')[0]) : ''}${i.basis === 'Retainer termin' && retTermOf(i) ? ' · ' + esc(retTermOf(i).name) : ''}</div></td><td class="num">${fDate(i.issued)}</td>`}<td class="num ${od ? 't-bad' : ''}">${fDate(i.due)}</td><td class="right num strong">${rp(i.amount)}</td><td>${pill(effInv(i))}</td><td>${invActions(i)}</td></tr>`; }).join('') || emptyRow(compact ? 7 : 9, 'Tidak ada tagihan di sini.')}
   </tbody></table></div>`;
 }
 VIEWS.billing = () => {
@@ -3056,7 +3063,7 @@ VIEWS.billing = () => {
     ${kpi('Lewat jatuh tempo', `<span class="${od.length ? 't-bad' : ''}">${rpS(sum(od, i => i.amount))}</span>`, `${od.length} tagihan perlu ditindaklanjuti`)}
     ${kpi('Menunggu persetujuan MP', rpS(sum(aw, i => i.amount)), `${aw.length} tagihan`)}
   </div>
-  <div class="toolbar">${seg('invFilter', st, counts)}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${me.role === 'ma' ? `<button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
+  <div class="toolbar">${seg('invFilter', st, counts)}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${me.role === 'ma' ? `<button class="btn" data-act="legacyInv">${ic('clock')}Tagihan terdahulu</button><button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
   <section class="panel">${invoiceTable(list)}</section>`;
 };
 
@@ -4294,6 +4301,36 @@ function invForm(changed){
   $('inv-term').textContent = iv && dv ? (dv < iv ? 'Jatuh tempo tidak boleh sebelum tanggal issue.' : `Termin pembayaran ${daysBetween(iv, dv)} hari`) : '';
   $('inv-term').style.color = iv && dv && dv < iv ? 'var(--bad)' : '';
 }
+/* ---- Tagihan terdahulu (sebelum sistem dipakai) ---- */
+const tiMatterOpts = (cid, sel) => `<option value="">Tanpa perkara</option>` + S.matters.filter(m => m.clientId === cid).map(m => `<option value="${m.id}" ${m.id === sel ? 'selected' : ''}>${esc(m.title)}</option>`).join('');
+function tiRow(k){
+  const cid = S.clients[0].id;
+  return `<div class="ti-row"><div class="ti-head"><span class="ti-no">Tagihan ${k}</span><button type="button" class="btn sm" data-act="rmTi" aria-label="Hapus baris">${ic('trash')}</button></div>
+    <div class="field ti-wide"><label>Klien</label><select class="ti-c">${S.clients.map(c => `<option value="${c.id}">${esc(c.name)} · ${c.engagement}</option>`).join('')}</select></div>
+    <div class="field ti-wide"><label>Perkara (opsional)</label><select class="ti-m">${tiMatterOpts(cid)}</select></div>
+    <div class="field"><label>Nomor invoice</label><input class="ti-no-inv mono" placeholder="mis. INV/BHP/2025/11/0012"></div>
+    <div class="field"><label>Dasar tagihan</label><select class="ti-b">${['Fee perkara','Retainer bulanan','Retainer termin','Success fee','Biaya lain-lain'].map(b => `<option>${b}</option>`).join('')}</select></div>
+    <div class="field"><label>Tanggal issue</label><input class="ti-i" type="date" max="${TODAY}"></div>
+    <div class="field"><label>Jatuh tempo</label><input class="ti-d" type="date"></div>
+    <div class="field"><label>Jumlah (Rp)</label><input class="ti-a" type="number" min="0" step="any" placeholder="0"></div>
+    <div class="field"><label>Status</label><select class="ti-s"><option value="Lunas">Sudah dibayar</option><option value="Terkirim">Belum dibayar</option></select></div>
+    <div class="field ti-paid"><label>Tanggal dibayar</label><input class="ti-p" type="date" max="${TODAY}"></div>
+    <div class="field"><label>Keterangan (opsional)</label><input class="ti-n" placeholder="mis. lunas via transfer"></div></div>`;
+}
+function tiRenumber(){ document.querySelectorAll('#ti-rows .ti-row').forEach((r, k) => r.querySelector('.ti-no').textContent = 'Tagihan ' + (k + 1)); }
+function legacyInvForm(){
+  if (!S.clients.length) { toast('Tambahkan klien terlebih dahulu di menu Klien.'); return; }
+  openModal('Tagihan terdahulu', `<form class="form" data-form="saveLegacyInv">
+    <div class="note">Catat tagihan yang sudah diterbitkan <b>sebelum BHP Lawyer Desk dipakai</b>. Tagihan ini langsung tercatat sebagai <b>sudah dibayar</b> atau <b>belum dibayar</b> tanpa perlu persetujuan Managing Partner, dan ikut dihitung di laporan omzet, piutang, serta penanda pembayaran klien. Jatuh tempo boleh dikosongkan (otomatis sama dengan tanggal issue + 30 hari).</div>
+    <div class="ti-rows" id="ti-rows">${tiRow(1)}</div>
+    <button type="button" class="btn" data-act="addTi">${ic('plus')}Tambah tagihan</button>
+    ${foot('Simpan tagihan terdahulu')}</form>`, true);
+}
+document.addEventListener('change', e => { const el = e.target; const r = el.closest && el.closest('.ti-row'); if (!r) return;
+  if (el.classList.contains('ti-c')) r.querySelector('.ti-m').innerHTML = tiMatterOpts(el.value);
+  if (el.classList.contains('ti-s')) r.querySelector('.ti-paid').hidden = el.value !== 'Lunas';
+  if (el.classList.contains('ti-i') && !r.querySelector('.ti-d').value && el.value) r.querySelector('.ti-d').value = addDays(el.value, 30);
+});
 const daysBetween = (a,b) => Math.round((parse(b) - parse(a)) / 864e5);
 
 /* ============ Form handlers ============ */
@@ -4602,6 +4639,29 @@ const FORMS = {
     S.clients.push({id:uid('c'), since:TODAY, ...data});
     logAct(`menambahkan klien ${data.name} (${data.engagement})`); done('Klien ditambahkan');
   },
+  saveLegacyInv(d, f){
+    const rows = [...f.querySelectorAll('.ti-row')]; const out = []; const seen = new Set();
+    for (let k = 0; k < rows.length; k++) { const r = rows[k]; const q = c => r.querySelector(c).value.trim(); const n = `Tagihan ${k + 1}: `;
+      const no = q('.ti-no-inv'), issued = q('.ti-i'), amt = Math.round(parseFloat(q('.ti-a'))), st = q('.ti-s');
+      let due = q('.ti-d'), paid = q('.ti-p');
+      if (!no && !issued && !q('.ti-a')) continue;
+      if (!no) { toast(n + 'isi nomor invoice.'); return; }
+      if (seen.has(no.toLowerCase()) || S.invoices.some(i => i.no.toLowerCase() === no.toLowerCase())) { toast(n + `nomor invoice ${no} sudah ada.`); return; }
+      seen.add(no.toLowerCase());
+      if (!issued) { toast(n + 'isi tanggal issue.'); return; }
+      if (issued > TODAY) { toast(n + 'tanggal issue tidak boleh setelah hari ini.'); return; }
+      if (!due) due = addDays(issued, 30);
+      if (due < issued) { toast(n + 'jatuh tempo tidak boleh sebelum tanggal issue.'); return; }
+      if (!(amt > 0)) { toast(n + 'jumlah harus lebih dari 0.'); return; }
+      if (st === 'Lunas') { if (!paid) { toast(n + 'isi tanggal dibayar.'); return; } if (paid < issued || paid > TODAY) { toast(n + 'tanggal dibayar harus antara tanggal issue dan hari ini.'); return; } } else paid = '';
+      out.push({id:uid('i'), no, clientId:q('.ti-c'), matterId:q('.ti-m'), basis:q('.ti-b'), termId:'', issued, due, amount:amt, status:st, ...(paid ? {paidOn:paid} : {}), legacy:true, note:q('.ti-n'), by:me.id});
+    }
+    if (!out.length) { toast('Isi minimal satu tagihan.'); return; }
+    S.invoices.push(...out);
+    const lunas = out.filter(i => i.status === 'Lunas');
+    logAct(`mencatat ${out.length} tagihan terdahulu (${lunas.length} sudah dibayar, total ${rpS(sum(out, i => i.amount))})`, {view:'billing', kind:'invoice'});
+    done(`${out.length} tagihan terdahulu tersimpan`);
+  },
   saveInvoice(d, f){
     const no = d.no.trim(); const id = f.dataset.id;
     if (!no) { toast('Isi nomor invoice.'); return; }
@@ -4887,6 +4947,9 @@ const ACTS = {
   qMove(d){ const [y,m] = ui.qMonth.split('-').map(Number); ui.qMonth = iso(new Date(y, m - 1 + (+d.n), 1)).slice(0,7); render(); },
   addSvc(){ const box = document.getElementById('svc-rows'); box.insertAdjacentHTML('beforeend', svcRow()); box.lastElementChild.querySelector('input').focus(); },
   rmSvc(d, el){ el.closest('.svc-row').remove(); },
+  legacyInv(){ legacyInvForm(); },
+  addTi(){ const box = document.getElementById('ti-rows'); box.insertAdjacentHTML('beforeend', tiRow(box.children.length + 1)); box.lastElementChild.querySelector('.ti-no-inv').focus(); },
+  rmTi(d, el){ const box = document.getElementById('ti-rows'); if (box.children.length === 1) { toast('Minimal satu baris tagihan.'); return; } el.closest('.ti-row').remove(); tiRenumber(); },
   addTrm(){ const box = document.getElementById('trm-rows'); box.insertAdjacentHTML('beforeend', trmRow({name:`Termin ${box.children.length + 1}`, amount:'', date:''})); box.lastElementChild.querySelector('.trm-amt').focus(); trmSum(); },
   rmTrm(d, el){ el.closest('.trm-row').remove(); trmSum(); },
   retTermBill(d){ invoiceForm(null, {clientId:d.c, basis:'Retainer termin', termId:d.t}); },
