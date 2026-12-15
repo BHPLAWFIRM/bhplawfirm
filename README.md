@@ -41,3 +41,7 @@ Situs ini HTML statis, tanpa proses build.
 File `site/index.html` adalah versi bersih yang siap diunggah ke layanan hosting satu file HTML (misalnya HTML to Site, Netlify Drop, Firebase Hosting).
 Isinya sama dengan `index.html`, tanpa menu Google Workspace (hanya berfungsi di claude.ai), dengan judul, deskripsi, dan ikon tab sendiri.
 Tombol "Edit di aplikasi" pada draft proposal membuka Google Docs di tab baru.
+
+## Versi cPanel (PHP + MySQL)
+
+Folder `cpanel/` berisi versi dengan database bersama untuk hosting cPanel: `index.html` (aplikasi), `api/index.php` (API PHP), `api/config.sample.php` (contoh konfigurasi), dan `database.sql`. Panduan lengkap ada di `cpanel/PANDUAN-CPANEL.md`. File `api/config.php` berisi kata sandi database dan tidak disimpan di repositori.
