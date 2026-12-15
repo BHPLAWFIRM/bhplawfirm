@@ -19,6 +19,8 @@ function out(int $code, array $body): void {
 $cfgFile = __DIR__ . '/config.php';
 if (!is_file($cfgFile)) out(500, ['error' => 'Server belum dikonfigurasi: salin api/config.sample.php menjadi api/config.php lalu isi data database.']);
 $CFG = require $cfgFile;
+if (!is_array($CFG)) out(500, ['error' => 'api/config.php tidak valid: file harus diawali <?php dan berisi return [ ... ]; seperti contoh.']);
+if (!extension_loaded('pdo_mysql')) out(500, ['error' => 'Ekstensi PHP pdo_mysql belum aktif. Aktifkan di cPanel > Select PHP Version > Extensions (centang pdo_mysql / nd_pdo_mysql).']);
 $P = preg_replace('/[^A-Za-z0-9_]/', '', $CFG['table_prefix'] ?? 'bhp_');
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') out(405, ['error' => 'Gunakan POST.']);
@@ -36,7 +38,18 @@ try {
         [PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION, PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC, PDO::ATTR_EMULATE_PREPARES => false]
     );
 } catch (Throwable $e) {
-    out(500, ['error' => 'Tidak dapat terhubung ke database. Periksa api/config.php.']);
+    $code = (int)(($e instanceof PDOException && isset($e->errorInfo[1])) ? $e->errorInfo[1] : 0);
+    if (!$code && preg_match('/\[(\d{4})\]/', $e->getMessage(), $mm)) $code = (int)$mm[1];
+    $why = [
+        1045 => 'nama pengguna atau kata sandi database salah (db_user / db_pass). Pastikan memakai nama lengkap dengan awalan akun cPanel, misalnya akuncpanel_bhpapp.',
+        1044 => 'pengguna database tidak punya akses ke database ini. Periksa db_name (nama lengkap dengan awalan akun cPanel, misalnya akuncpanel_bhpdesk), lalu di cPanel > MySQL Databases > Add User To Database pilih pengguna dan database tersebut dan centang ALL PRIVILEGES.',
+        1049 => 'database tidak ditemukan (db_name). Gunakan nama lengkap dengan awalan akun cPanel, misalnya akuncpanel_bhpdesk.',
+        2002 => 'server database tidak ditemukan. Isi db_host dengan localhost.',
+        2005 => 'server database tidak ditemukan. Isi db_host dengan localhost.',
+        1698 => 'akses ditolak untuk pengguna ini. Gunakan pengguna database yang dibuat di cPanel, bukan root.',
+    ];
+    error_log('BHP Lawyer Desk DB: ' . $e->getMessage());
+    out(500, ['error' => 'Tidak dapat terhubung ke database' . ($code ? ' (kode ' . $code . ')' : '') . ': ' . ($why[$code] ?? 'periksa isi api/config.php.')]);
 }
 
 function migrate(PDO $pdo, string $P): void {
