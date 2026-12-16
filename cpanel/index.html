@@ -2055,9 +2055,14 @@ function pdfSection(doc, y, label){
   doc.setDrawColor(...LINE); doc.setLineWidth(0.3); doc.line(PM, y + 2.6, W - PM, y + 2.6);
   return y + 5;
 }
+/* baris total: tanpa nomor, tebal, berlatar emas muda dengan garis atas */
+const totalRow = r => Object.assign(r.slice(), {__total:true});
+const TOT_ST = {fontStyle:'bold', fillColor:[251,246,233], textColor:[27,37,80], lineWidth:{top:0.45}, lineColor:[183,134,31]};
 const numbered = (head, body, colStyles) => {
   const cs = {0:{cellWidth:10, halign:'center', textColor:GREY}}; Object.entries(colStyles || {}).forEach(([k, v]) => cs[+k + 1] = v);
-  return {head:[['No', ...head].map((h, k) => ({content:pdfText(h), styles:{halign:(cs[k] && cs[k].halign) || 'left'}}))], body:body.length ? body.map((r, i) => [String(i + 1), ...r].map(pdfText)) : [[{content:T('Tidak ada data untuk periode ini.', 'No data for this period.'), colSpan:head.length + 1, styles:{halign:'center', textColor:GREY}}]], columnStyles:cs};
+  return {head:[['No', ...head].map((h, k) => ({content:pdfText(h), styles:{halign:(cs[k] && cs[k].halign) || 'left'}}))], body:body.length ? (() => { let n = 0; return body.map(r => r.__total
+    ? [{content:'', styles:TOT_ST}, ...r.map((v, k) => ({content:pdfText(v), styles:{...TOT_ST, halign:(cs[k + 1] && cs[k + 1].halign) || 'left'}}))]
+    : [String(++n), ...r].map(pdfText)); })() : [[{content:T('Tidak ada data untuk periode ini.', 'No data for this period.'), colSpan:head.length + 1, styles:{halign:'center', textColor:GREY}}]], columnStyles:cs};
 };
 const ntable = (doc, y, head, body, colStyles) => { doc.autoTable({...TBL(), startY:y, ...numbered(head, body, colStyles)}); return doc.lastAutoTable.finalY + 9; };
 const kvTable = (doc, y, rows) => { doc.autoTable({theme:'plain', styles:{font:'helvetica', fontSize:9.2, textColor:INK, cellPadding:2.6, valign:'top', overflow:'linebreak'}, margin:{left:PM, right:PM, top:16, bottom:18}, startY:y, body:rows.map(r => [pdfText(r[0]), pdfText(r[1])]), columnStyles:{0:{fontStyle:'bold', cellWidth:46, fillColor:SOFT, textColor:[60,60,60]}}, didDrawCell:d => { if (d.section === 'body') { doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); } }}); return doc.lastAutoTable.finalY + 9; };
@@ -4059,7 +4064,7 @@ const WSEC = {
     y = wSub(doc, wNeed(doc, y, 40), `Omzet per bulan tahun ${yr}`);
     y = pdfPara(doc, y, '**Ditagih** adalah nilai invoice yang dikirim ke klien pada bulan tersebut. **Diterima** adalah pembayaran yang masuk pada bulan tersebut.', 9);
     const ti = S.invoices.filter(i => billedInv(i) && i.issued.slice(0,4) === yr && i.issued <= x.we);
-    return tbl(doc, y, ['Bulan','Invoice','Ditagih','Diterima'], [...rows, ['Total ' + yr, String(ti.length), rp(sum(ti, i => i.amount)), rp(x.revYear)]], {1:NW({halign:'center'}), 2:NWR({cellWidth:44}), 3:NWR({cellWidth:44})});
+    return tbl(doc, y, ['Bulan','Invoice','Ditagih','Diterima'], [...rows, totalRow(['Total ' + yr, String(ti.length), rp(sum(ti, i => i.amount)), rp(x.revYear)])], {1:NW({halign:'center'}), 2:NWR({cellWidth:44}), 3:NWR({cellWidth:44})});
   },
   baru(doc, x, y){
     const nb = weekNew(x);
