@@ -995,9 +995,23 @@ const NEXT_WD = shiftWD(TODAY, 1);
 const CUR_WD = isWD(TODAY) ? TODAY : shiftWD(TODAY, -1);
 const addDays = (d,n) => { const x = parse(d); x.setDate(x.getDate()+n); return iso(x); };
 const daysFrom = s => Math.round((parse(s) - T0) / 864e5);
-const fDate = s => parse(s).toLocaleDateString('id-ID',{day:'numeric',month:'short',year:'numeric'});
+let RL = 'id';
+const T = (id, en) => RL === 'en' ? en : id;
+const TR_EN = {'Aktif':'Active','On Hold':'On Hold','Selesai':'Completed','Retainer':'Retainer','Case per Case':'Case-by-case',
+  'Litigasi':'Litigation','Korporasi':'Corporate','Ketenagakerjaan':'Employment','Kepailitan':'Bankruptcy & Suspension of Payment','HKI':'Intellectual Property','Perdata':'Civil','Perorangan':'Individual',
+  'Belum mulai':'Not yet started','Kontrak berakhir':'Contract expired','Segera berakhir':'Expiring soon','Kontrak aktif':'Active contract',
+  'dokumen':'documents','opini':'opinions','jam':'hours','kali':'sessions','laporan':'reports',
+  'Sidang':'Hearing','Rapat':'Meeting','Klien':'Client meeting','Tenggat':'Deadline',
+  'Review & Drafting Dokumen':'Document Review & Drafting','Legal Opinion':'Legal Opinion','Konsultasi Hukum':'Legal Consultation','Pendampingan Rapat / Negosiasi':'Meeting / Negotiation Assistance','Legal Due Diligence Ringan':'Light Legal Due Diligence',
+  'Perkara dibuka':'Matter opened','Konsultasi awal':'Initial consultation','Somasi':'Demand letter (somasi)','Mediasi':'Mediation','Bipartit':'Bipartite negotiation','Pendaftaran gugatan':'Filing of claim','Jawab-menjawab':'Exchange of pleadings','Pembuktian':'Evidence stage','Kesimpulan':'Closing submissions','Putusan':'Judgment','Upaya hukum':'Appeal / legal remedy','Negosiasi':'Negotiation','Review dokumen':'Document review','Penyusunan laporan':'Report preparation','Menunggu dokumen klien':'Awaiting client documents','Rapat kreditur':'Creditors meeting','Eksekusi':'Enforcement','Perkembangan':'Progress update',
+  'Lunas':'Paid','Terkirim':'Issued','Jatuh Tempo':'Overdue','Belum dibayar':'Unpaid','Lewat jatuh tempo':'Overdue','Belum ada tagihan':'No invoice yet'};
+const tr = v => RL === 'en' && v != null && TR_EN[v] ? TR_EN[v] : (v == null ? '' : v);
+const TR_ONE = {documents:'document', opinions:'opinion', hours:'hour', sessions:'session', reports:'report'};
+const trU = (u, n) => { const t = tr(u); return RL === 'en' && Number(n) === 1 && TR_ONE[t] ? TR_ONE[t] : t; };
+const LOC = () => RL === 'en' ? 'en-GB' : 'id-ID';
+const fDate = s => parse(s).toLocaleDateString(LOC(),{day:'numeric',month:'short',year:'numeric'});
 const fShort = s => parse(s).toLocaleDateString('id-ID',{day:'numeric',month:'short'});
-const fLong = s => parse(s).toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+const fLong = s => parse(s).toLocaleDateString(LOC(),{weekday:'long',day:'numeric',month:'long',year:'numeric'});
 const fH = h => (+h).toLocaleString('id-ID',{minimumFractionDigits:1,maximumFractionDigits:1});
 const rp = n => 'Rp ' + Math.round(n).toLocaleString('id-ID');
 const rpS = n => n >= 1e9 ? 'Rp ' + (n/1e9).toLocaleString('id-ID',{maximumFractionDigits:2}) + ' M'
@@ -1077,7 +1091,7 @@ const inContract = (c, date) => [c.retainer, ...(c.retainer.history || [])].some
 const usageUnit = (u, c) => ((c && c.retainer ? [c.retainer, ...(c.retainer.history || [])] : []).flatMap(k => k.services || []).find(x => x.name === u.service) || {}).unit || u.unit || '';
 const usageGroups = (c, ym) => { const g = {}; S.usage.filter(u => u.clientId === c.id && u.date.slice(0,7) === ym).forEach(u => { const k = u.service; (g[k] ||= {name:k, qty:0, unit:usageUnit(u, c), n:0}); g[k].qty += u.qty; g[k].n++; }); return Object.values(g); };
 const retOver = (c, ym) => svcsAt(c, ym).some(sv => svcUsed(c.id, sv.name, ym) > sv.quota);
-const ymLabel = ym => { const [y,m] = ym.split('-').map(Number); return new Date(y, m-1, 1).toLocaleDateString('id-ID',{month:'long',year:'numeric'}); };
+const ymLabel = ym => { const [y,m] = ym.split('-').map(Number); return new Date(y, m-1, 1).toLocaleDateString(LOC(),{month:'long',year:'numeric'}); };
 function contractState(c){
   const r = c.retainer; if (!r) return '';
   if (TODAY < r.start) return 'Belum mulai';
@@ -1842,9 +1856,9 @@ const INK = [24,24,24], GREY = [110,110,110], SOFT = [244,244,244], LINE = [215,
 function pdfReady(){ return window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API && window.jspdf.jsPDF.API.autoTable; }
 /* Keterangan cetak: siapa yang mencetak dari sistem, tanggal, dan jam (WIB) */
 const printedAt = () => { const d = new Date(), o = {timeZone:'Asia/Jakarta'};
-  return `${d.toLocaleDateString('id-ID', {...o, day:'numeric', month:'long', year:'numeric'})}, pukul ${d.toLocaleTimeString('id-ID', {...o, hour:'2-digit', minute:'2-digit', hour12:false}).replace(':', '.')} WIB`; };
+  return `${d.toLocaleDateString(LOC(), {...o, day:'numeric', month:'long', year:'numeric'})}, ${T('pukul', 'at')} ${d.toLocaleTimeString('id-ID', {...o, hour:'2-digit', minute:'2-digit', hour12:false}).replace(':', '.')} WIB`; };
 const printBy = () => (me.name || '').split(',')[0].trim();
-const printMeta = () => `Dicetak dari sistem oleh ${printBy()} pada ${printedAt()}`;
+const printMeta = () => T(`Dicetak dari sistem oleh ${printBy()} pada ${printedAt()}`, `Printed from the system by ${printBy()} on ${printedAt()}`);
 function pdfNew(orientation){ const doc = new window.jspdf.jsPDF({orientation: orientation || 'portrait', unit:'mm', format:'a4'}); doc.setTextColor(...INK); doc.setDrawColor(...INK); return doc; }
 const pdfText = t => String(t ?? '').replace(/[≤]/g,'<=').replace(/[≥]/g,'>=').replace(/[‘’]/g,"'").replace(/[“”]/g,'"').replace(/[^\x00-\xFF–—€]/g,'');
 function pdfHeader(doc, title, sub, meta){
@@ -1893,46 +1907,10 @@ function pdfSection(doc, y, label){
 }
 const numbered = (head, body, colStyles) => {
   const cs = {0:{cellWidth:10, halign:'center', textColor:GREY}}; Object.entries(colStyles || {}).forEach(([k, v]) => cs[+k + 1] = v);
-  return {head:[['No', ...head].map((h, k) => ({content:pdfText(h), styles:{halign:(cs[k] && cs[k].halign) || 'left'}}))], body:body.length ? body.map((r, i) => [String(i + 1), ...r].map(pdfText)) : [[{content:'Tidak ada data untuk periode ini.', colSpan:head.length + 1, styles:{halign:'center', textColor:GREY}}]], columnStyles:cs};
+  return {head:[['No', ...head].map((h, k) => ({content:pdfText(h), styles:{halign:(cs[k] && cs[k].halign) || 'left'}}))], body:body.length ? body.map((r, i) => [String(i + 1), ...r].map(pdfText)) : [[{content:T('Tidak ada data untuk periode ini.', 'No data for this period.'), colSpan:head.length + 1, styles:{halign:'center', textColor:GREY}}]], columnStyles:cs};
 };
 const ntable = (doc, y, head, body, colStyles) => { doc.autoTable({...TBL(), startY:y, ...numbered(head, body, colStyles)}); return doc.lastAutoTable.finalY + 9; };
 const kvTable = (doc, y, rows) => { doc.autoTable({theme:'plain', styles:{font:'helvetica', fontSize:9.2, textColor:INK, cellPadding:2.6, valign:'top', overflow:'linebreak'}, margin:{left:PM, right:PM, top:16, bottom:18}, startY:y, body:rows.map(r => [pdfText(r[0]), pdfText(r[1])]), columnStyles:{0:{fontStyle:'bold', cellWidth:46, fillColor:SOFT, textColor:[60,60,60]}}, didDrawCell:d => { if (d.section === 'body') { doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(d.cell.x, d.cell.y + d.cell.height, d.cell.x + d.cell.width, d.cell.y + d.cell.height); } }}); return doc.lastAutoTable.finalY + 9; };
-function buildMatterPDF(m){
-  const doc = pdfNew('portrait'); doc.__wm = WM; doc.__top = 24; const c = client(m.clientId); const ups = sortedUpdates(m); const l = ups[0];
-  const pm = user(m.picMain)?.short || '-', ps = (m.picSupport || []).map(id => user(id)?.short).filter(Boolean).join(', ') || '-';
-  let y = bHead(doc, 'LAPORAN PERKARA', 'Laporan Perkembangan Perkara', m.title + ' - ' + c.name, printMeta(), 'Rahasia - untuk internal firma');
-  const late = l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0; const ag = nextEvent(m);
-  y = pdfPara(doc, y, 'Dengan hormat,', 10);
-  y = pdfPara(doc, y - 1, `Bersama ini kami sampaikan laporan perkembangan perkara **${m.title}** untuk klien **${c.name}** per tanggal **${fDate(TODAY)}**. Laporan ini memuat informasi perkara, status penanganan terkini, langkah dan agenda selanjutnya, serta riwayat penanganan${c.engagement === 'Retainer' && c.retainer ? ' dan pemakaian kuota retainer' : ''}. Perkara saat ini berstatus **${m.status}** dan ditangani oleh **${pm}**${ps !== '-' ? ` bersama ${ps}` : ''}.`, 10);
-  y = bTiles(doc, y, [['Status perkara', m.status, m.caseNo || m.area, 'gold'], ['PIC Utama', pm, ps !== '-' ? 'Pendamping: ' + ps : 'Tanpa pendamping'],
-    (() => { const {step, agenda} = nextPlan(m); const dt = step && step.date ? step.date : agenda ? agenda.date : '';
-      return ['Langkah & agenda selanjutnya', dt ? fDate(dt) : '-', late ? `Terlambat ${-daysFrom(l.nextDate)} hari` : step ? (step.type || 'Target penyelesaian') + (step.time ? ', ' + step.time + ' WIB' : '') : agenda ? agenda.type : 'Belum ditentukan', late ? 'bad' : '']; })()], 3);
-  y = wHeading(doc, y, 1, 'Informasi perkara');
-  y = bCard(doc, y, [['Klien', c.name], ['Kategori klien', c.engagement], ['Bidang', m.area || '-'], ['Nomor perkara', m.caseNo || 'Non-litigasi'], ['Pihak lawan', m.lawan || '-'], ['Tanggal dibuka', fDate(m.opened)], ['PIC Utama', pm], ['PIC Pendamping', ps],
-    ['Status perkara', m.status + (HOLD(m) && m.hold ? ` sejak ${fDate(m.hold.since)}. Alasan: ${m.hold.reason}${m.hold.until ? ' Perkiraan dilanjutkan ' + fDate(m.hold.until) + '.' : ''}` : ''), HOLD(m) ? GOLD : m.status === 'Selesai' ? OKC : NAVY, true]]);
-  y = wHeading(doc, y, 2, 'Status penanganan terkini');
-  y = l ? wKv(doc, y, [['Tanggal', fLong(l.date)], ['Status', l.status], ['Uraian', l.desc]]) : pdfPara(doc, y, 'Belum ada catatan penanganan untuk perkara ini.');
-  y = wHeading(doc, y, 3, 'Langkah dan agenda selanjutnya');
-  const nd = l && l.nextDate ? fLong(l.nextDate) + (late ? `  (terlambat ${-daysFrom(l.nextDate)} hari)` : '') : '-';
-  { const {agenda} = nextPlan(m);
-  y = wKv(doc, y, [['Langkah', (l && l.next) || (m.status === 'Selesai' ? 'Perkara telah selesai' : 'Belum ditentukan')], ...(l && l.agType ? [['Jenis agenda', l.agType + ' (tercatat di kalender)']] : []), ['Target tanggal', nd + (l && l.nextTime ? `, pukul ${l.nextTime} WIB` : '')], ['Penanggung jawab', pm + (ps !== '-' ? ', didampingi ' + ps : '')],
-    ...(agenda ? [['Agenda lain di kalender', `${agenda.type}: ${agenda.title}, ${fLong(agenda.date)}${agenda.time && agenda.time !== '23:59' ? ' pukul ' + agenda.time + ' WIB' : ''}${agenda.location ? ' di ' + agenda.location : ''}`]] : [])]); }
-  y = wHeading(doc, wNeed(doc, y, 45), 4, 'Riwayat penanganan');
-  y = pdfPara(doc, y, ups.length ? `${ups.length} catatan penanganan, diurutkan dari yang paling awal.` : 'Belum ada catatan penanganan.', 9.5);
-  if (ups.length) y = tbl(doc, y, ['Tanggal','Status','Uraian','Langkah & agenda selanjutnya','Dicatat oleh'],
-    ups.slice().reverse().map(u => [fDate(u.date), u.status, u.desc, (u.agType ? u.agType + ': ' : '') + (u.next || '-') + (u.nextDate ? '\nTarget: ' + fDate(u.nextDate) + (u.nextTime ? ', ' + u.nextTime + ' WIB' : '') : ''), user(u.by)?.short || '-']),
-    {0:NW(), 1:NW({fontStyle:'bold', textColor:NAVY}), 3:{cellWidth:44}, 4:{cellWidth:26, halign:'left'}});
-  if (c.engagement === 'Retainer' && c.retainer) {
-    y = wHeading(doc, wNeed(doc, y, 50), 5, 'Pemakaian kuota retainer ' + ymLabel(CUR_YM));
-    y = qMeters(doc, y + 1, c, CUR_YM);
-  }
-  y = wNeed(doc, y + 4, 76);
-  y = pdfPara(doc, y, 'Demikian laporan perkembangan perkara ini kami sampaikan dengan hormat sebagai bahan perhatian dan pertimbangan **Bapak dan Ibu Managing Partner**. Apabila terdapat hal yang memerlukan penjelasan atau tindak lanjut, kami dengan senang hati siap menyampaikannya. Atas perhatian, arahan, dan persetujuan Bapak dan Ibu, kami mengucapkan terima kasih.', 10);
-  { const u = user(m.picMain); const tiur = u && /^Tiur\b/.test(u.name || '');
-    wSign(doc, y + 2, [{cap:'Disusun oleh,', name:tiur ? SIGNERS[0].name : (u ? u.name : '-'), role:u ? catOf(u) : '', img:tiur ? SIGN_TIUR : null}, SIGNERS[1], SIGNERS[2]]); }
-  bFinish(doc, 'Laporan Perkara - ' + m.title, 'Rahasia - untuk internal firma');
-  return doc;
-}
 function buildSummaryPDF(list){
   const doc = pdfNew('landscape'); doc.__wm = WM; doc.__top = 24;
   const filt = [ui.tFilter === 'Semua' ? 'Semua kategori klien' : 'Klien ' + ui.tFilter, ui.tStatus === 'Semua' ? 'semua status' : 'perkara ' + ui.tStatus.toLowerCase()].join(', ');
@@ -1961,98 +1939,221 @@ function quotaSentence(c, ym){
   const tail = st === 'Kontrak berakhir' ? ` Kontrak retainer telah berakhir pada ${fLong(c.retainer.end)}.` : st === 'Segera berakhir' ? ` Kontrak retainer akan berakhir pada ${fLong(c.retainer.end)} (${daysFrom(c.retainer.end)} hari lagi).` : ` Kontrak berlaku sampai ${fLong(c.retainer.end)}.`;
   return `Pada ${ymLabel(ym)}, pemakaian jasa hukum ${c.name} adalah sebagai berikut. ${parts.join('; ')}.${tail}`;
 }
-function quotaUsageRows(c, ym){
-  return S.usage.filter(u => u.clientId === c.id && u.date.slice(0,7) === ym).sort((a,b) => a.date.localeCompare(b.date))
-    .map(u => { const sv = c.retainer.services.find(x => x.name === u.service); return [fDate(u.date), u.service, u.title, u.matterId ? (matter(u.matterId)?.title || '-') : '-', `${u.qty} ${sv ? sv.unit : usageUnit(u, c)}`, user(u.by)?.short || '-']; });
-}
-function quotaSvcRows(c, ym){
-  return svcsAt(c, ym).map(sv => { const u = svcUsed(c.id, sv.name, ym), left = sv.quota - u; return [sv.name, `${sv.quota} ${sv.unit}`, `${u} ${sv.unit}`, left > 0 ? `Sisa ${left} ${sv.unit}` : left === 0 ? 'Kuota habis' : `Lebih ${-left} ${sv.unit}`]; });
-}
 function pdfSub(doc, y, text){
   if (y > doc.internal.pageSize.getHeight() - 40) { doc.addPage(); y = 20; }
   doc.setFont('helvetica','bold'); doc.setFontSize(9.5); doc.setTextColor(...INK); doc.text(pdfText(text), PM, y); return y + 3;
 }
-const USAGE_COLS = [['Tanggal','Jasa hukum','Uraian pekerjaan','Perkara terkait','Jumlah','Dikerjakan oleh'], {0:{cellWidth:24}, 1:{cellWidth:30}, 3:{cellWidth:30}, 4:{cellWidth:20}, 5:{cellWidth:27}}];
+/* ---- Laporan dua bahasa (Indonesia / English) untuk Pimpinan atau Klien ---- */
+const REP_AUD = {mp:'Pimpinan', client:'Klien'};
+function withLang(lang, fn){ const old = RL; RL = lang === 'en' ? 'en' : 'id'; try { return fn(); } finally { RL = old; } }
+const mpSigners = () => [{...SIGNERS[1], cap:T('Disetujui oleh,', 'Approved by,')}, {...SIGNERS[2], cap:T('Disetujui oleh,', 'Approved by,')}];
+function prepSigner(m){ const u = user(m.picMain); const tiur = u && /^Tiur\b/.test(u.name || '');
+  return {cap:T('Disusun oleh,', 'Prepared by,'), name:tiur ? SIGNERS[0].name : (u ? u.name : '-'), role:u ? tr(catOf(u)) : '', img:tiur ? SIGN_TIUR : null}; }
+/* tanda tangan versi klien: firma + PIC Utama (dan Managing Partner) */
+function clientSign(doc, y, m){
+  const p = m ? prepSigner(m) : null;
+  return wSign(doc, y, [...(p ? [{...p, cap:T('PIC Utama,', 'Lead Counsel,')}] : []), {...SIGNERS[2], cap:T('Mengetahui,', 'Acknowledged by,')}]);
+}
+function letterTo(doc, y, c){
+  doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...INK);
+  doc.text(T('Kepada Yth.', 'To:'), WM, y); doc.setFont('helvetica','bold'); doc.text(pdfText(c.name), WM, y + 5);
+  doc.setFont('helvetica','normal'); let yy = y + 10; if (c.pic) { doc.text(pdfText(T('u.p. ', 'Attn: ') + c.pic), WM, yy); yy += 5; }
+  return yy + 3;
+}
+function buildMatterPDF(m, o){
+  o = o || {}; const cl = o.aud === 'client';
+  const doc = pdfNew('portrait'); doc.__wm = WM; doc.__top = 24; const c = client(m.clientId); const ups = sortedUpdates(m); const l = ups[0];
+  const pm = user(m.picMain)?.short || '-', ps = (m.picSupport || []).map(id => user(id)?.short).filter(Boolean).join(', ') || '-';
+  const conf = cl ? T('Rahasia - untuk klien', 'Confidential - prepared for the client') : T('Rahasia - untuk internal firma', 'Confidential - internal use only');
+  let y = bHead(doc, T('LAPORAN PERKARA', 'MATTER REPORT'), T('Laporan Perkembangan Perkara', 'Matter Progress Report'), m.title + ' - ' + c.name, printMeta(), conf);
+  const late = l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0;
+  if (cl) y = letterTo(doc, y, c);
+  y = pdfPara(doc, y, T('Dengan hormat,', 'Dear Sir/Madam,'), 10);
+  const extra = c.engagement === 'Retainer' && c.retainer;
+  y = pdfPara(doc, y - 1, cl
+    ? T(`Bersama ini kami sampaikan laporan perkembangan penanganan perkara **${m.title}** per tanggal **${fDate(TODAY)}**. Laporan ini memuat informasi perkara, posisi penanganan terkini, langkah dan agenda selanjutnya, serta riwayat penanganan${extra ? ' dan pemakaian kuota retainer' : ''}. Perkara saat ini berstatus **${m.status}** dan ditangani oleh **${pm}**${ps !== '-' ? ` bersama ${ps}` : ''}.`,
+        `We are pleased to provide our progress report on the matter **${m.title}** as of **${fDate(TODAY)}**. This report covers the matter details, the current status of our handling, the next steps and upcoming agenda, and the history of our work${extra ? ', together with your retainer quota usage' : ''}. The matter is currently **${tr(m.status)}** and is being handled by **${pm}**${ps !== '-' ? ` together with ${ps}` : ''}.`)
+    : T(`Bersama ini kami sampaikan laporan perkembangan perkara **${m.title}** untuk klien **${c.name}** per tanggal **${fDate(TODAY)}**. Laporan ini memuat informasi perkara, status penanganan terkini, langkah dan agenda selanjutnya, serta riwayat penanganan${extra ? ' dan pemakaian kuota retainer' : ''}. Perkara saat ini berstatus **${m.status}** dan ditangani oleh **${pm}**${ps !== '-' ? ` bersama ${ps}` : ''}.`,
+        `We hereby submit the progress report on the matter **${m.title}** for **${c.name}** as of **${fDate(TODAY)}**. This report covers the matter details, the current handling status, the next steps and agenda, and the handling history${extra ? ', together with the retainer quota usage' : ''}. The matter is currently **${tr(m.status)}** and is handled by **${pm}**${ps !== '-' ? ` together with ${ps}` : ''}.`), 10);
+  y = bTiles(doc, y, [[T('Status perkara', 'Matter status'), tr(m.status), m.caseNo || tr(m.area), 'gold'], [T('PIC Utama', 'Lead counsel'), pm, ps !== '-' ? T('Pendamping: ', 'Supported by: ') + ps : T('Tanpa pendamping', 'No supporting counsel')],
+    (() => { const {step, agenda} = nextPlan(m); const dt = step && step.date ? step.date : agenda ? agenda.date : '';
+      const sub = !cl && late ? T(`Terlambat ${-daysFrom(l.nextDate)} hari`, `${-daysFrom(l.nextDate)} days overdue`) : step ? (step.type ? tr(step.type) : T('Target penyelesaian', 'Target date')) + (step.time ? ', ' + step.time + ' WIB' : '') : agenda ? tr(agenda.type) : T('Belum ditentukan', 'To be determined');
+      return [T('Langkah & agenda selanjutnya', 'Next step & agenda'), dt ? fDate(dt) : '-', sub, !cl && late ? 'bad' : '']; })()], 3);
+  y = wHeading(doc, y, 1, T('Informasi perkara', 'Matter details'));
+  y = bCard(doc, y, [[T('Klien', 'Client'), c.name], ...(cl ? [] : [[T('Kategori klien', 'Client category'), tr(c.engagement)]]), [T('Bidang', 'Practice area'), tr(m.area) || '-'], [T('Nomor perkara', 'Case number'), m.caseNo || T('Non-litigasi', 'Non-litigation')], [T('Pihak lawan', 'Opposing party'), m.lawan || '-'], [T('Tanggal dibuka', 'Opened on'), fDate(m.opened)], [T('PIC Utama', 'Lead counsel'), pm], [T('PIC Pendamping', 'Supporting counsel'), ps],
+    [T('Status perkara', 'Matter status'), tr(m.status) + (HOLD(m) && m.hold ? T(` sejak ${fDate(m.hold.since)}. Alasan: ${m.hold.reason}${m.hold.until ? ' Perkiraan dilanjutkan ' + fDate(m.hold.until) + '.' : ''}`, ` since ${fDate(m.hold.since)}. Reason: ${m.hold.reason}${m.hold.until ? ' Expected to resume on ' + fDate(m.hold.until) + '.' : ''}`) : ''), HOLD(m) ? GOLD : m.status === 'Selesai' ? OKC : NAVY, true]]);
+  y = wHeading(doc, y, 2, T('Status penanganan terkini', 'Current status'));
+  y = l ? wKv(doc, y, [[T('Tanggal', 'Date'), fLong(l.date)], [T('Tahap', 'Stage'), tr(l.status)], [T('Uraian', 'Description'), l.desc]]) : pdfPara(doc, y, T('Belum ada catatan penanganan untuk perkara ini.', 'No progress has been recorded for this matter yet.'));
+  y = wHeading(doc, y, 3, T('Langkah dan agenda selanjutnya', 'Next steps and agenda'));
+  const nd = l && l.nextDate ? fLong(l.nextDate) + (!cl && late ? T(`  (terlambat ${-daysFrom(l.nextDate)} hari)`, `  (${-daysFrom(l.nextDate)} days overdue)`) : '') : '-';
+  { const {agenda} = nextPlan(m);
+  y = wKv(doc, y, [[T('Langkah', 'Next step'), (l && l.next) || (m.status === 'Selesai' ? T('Perkara telah selesai', 'The matter has been completed') : T('Belum ditentukan', 'To be determined'))], ...(l && l.agType ? [[T('Jenis agenda', 'Agenda type'), tr(l.agType)]] : []), [T('Target tanggal', 'Target date'), nd + (l && l.nextTime ? T(`, pukul ${l.nextTime} WIB`, `, at ${l.nextTime} WIB`) : '')], [T('Penanggung jawab', 'Responsible'), pm + (ps !== '-' ? T(', didampingi ', ', supported by ') + ps : '')],
+    ...(agenda ? [[T('Agenda lain', 'Other agenda'), `${tr(agenda.type)}: ${agenda.title}, ${fLong(agenda.date)}${agenda.time && agenda.time !== '23:59' ? T(' pukul ', ' at ') + agenda.time + ' WIB' : ''}${agenda.location ? T(' di ', ' at ') + agenda.location : ''}`]] : [])]); }
+  y = wHeading(doc, wNeed(doc, y, 45), 4, T('Riwayat penanganan', 'Handling history'));
+  y = pdfPara(doc, y, ups.length ? T(`${ups.length} catatan penanganan, diurutkan dari yang paling awal.`, `${ups.length} entries, listed from the earliest.`) : T('Belum ada catatan penanganan.', 'No entries yet.'), 9.5);
+  if (ups.length) y = tbl(doc, y, [T('Tanggal', 'Date'), T('Tahap', 'Stage'), T('Uraian', 'Description'), T('Langkah & agenda selanjutnya', 'Next step & agenda'), ...(cl ? [] : [T('Dicatat oleh', 'Recorded by')])],
+    ups.slice().reverse().map(u => [fDate(u.date), tr(u.status), u.desc, (u.agType ? tr(u.agType) + ': ' : '') + (u.next || '-') + (u.nextDate ? T('\nTarget: ', '\nTarget: ') + fDate(u.nextDate) + (u.nextTime ? ', ' + u.nextTime + ' WIB' : '') : ''), ...(cl ? [] : [user(u.by)?.short || '-'])]),
+    cl ? {0:NW(), 1:NW({fontStyle:'bold', textColor:NAVY}), 3:{cellWidth:50}} : {0:NW(), 1:NW({fontStyle:'bold', textColor:NAVY}), 3:{cellWidth:44}, 4:{cellWidth:26, halign:'left'}});
+  let sec = 5;
+  if (c.engagement === 'Retainer' && c.retainer && !noQuota(c, CUR_YM)) {
+    y = wHeading(doc, wNeed(doc, y, 50), sec++, T('Pemakaian kuota retainer ', 'Retainer quota usage, ') + ymLabel(CUR_YM));
+    y = qMeters(doc, y + 1, c, CUR_YM);
+  }
+  if (!cl) y = mpNotes(doc, y, c, m, sec);
+  y = wNeed(doc, y + 4, 76);
+  if (cl) {
+    y = pdfPara(doc, y, T(`Demikian laporan perkembangan perkara ini kami sampaikan. Apabila Bapak/Ibu memerlukan penjelasan lebih lanjut atau terdapat informasi dan dokumen tambahan yang perlu kami ketahui, kami dengan senang hati siap membantu. Atas kepercayaan yang diberikan kepada **Budihardjo Hardisurjo & Partners**, kami mengucapkan terima kasih.`,
+      `We trust this report is useful. Should you require any further explanation, or if there is additional information or documentation we should be aware of, please do not hesitate to contact us. Thank you for your continued trust in **Budihardjo Hardisurjo & Partners**.`), 10);
+    clientSign(doc, y + 2, m);
+  } else {
+    y = pdfPara(doc, y, T('Demikian laporan perkembangan perkara ini kami sampaikan dengan hormat sebagai bahan perhatian dan pertimbangan **Bapak dan Ibu Managing Partner**. Apabila terdapat hal yang memerlukan penjelasan atau tindak lanjut, kami dengan senang hati siap menyampaikannya. Atas perhatian, arahan, dan persetujuan Bapak dan Ibu, kami mengucapkan terima kasih.',
+      'We respectfully submit this progress report for the attention and consideration of the **Managing Partners**. Should any matter require further explanation or follow-up, we would be glad to provide it. Thank you for your attention, guidance, and approval.'), 10);
+    wSign(doc, y + 2, [prepSigner(m), ...mpSigners()]);
+  }
+  bFinish(doc, T('Laporan Perkara - ', 'Matter Report - ') + m.title, conf);
+  return doc;
+}
+/* catatan internal untuk pimpinan: fee, tagihan, dan hal yang perlu perhatian */
+function mpNotes(doc, y, c, m, no){
+  const pts = [];
+  const invs = S.invoices.filter(i => m ? i.matterId === m.id : i.clientId === c.id);
+  const paid = sum(invs.filter(i => i.status === 'Lunas'), i => i.amount), open = invs.filter(i => i.status === 'Terkirim'), od = open.filter(i => i.due < TODAY);
+  if (m && m.fee) { const st = feeStats(m); pts.push(T(`Fee perkara **${rp(m.fee.total)}** (${m.fee.scheme.toLowerCase()}); sudah ditagih ${rp(st.billed)}, sudah dibayar **${rp(st.paid)}**, sisa belum ditagih ${rp(m.fee.total - st.billed)}.`, `Matter fee **${rp(m.fee.total)}** (${m.fee.scheme === 'Bertahap' ? 'instalments' : 'lump sum'}); billed ${rp(st.billed)}, paid **${rp(st.paid)}**, unbilled ${rp(m.fee.total - st.billed)}.`)); }
+  else if (m) pts.push(T('Kesepakatan fee perkara belum dicatat di sistem.', 'The fee arrangement for this matter has not been recorded.'));
+  if (!m && c.retainer) pts.push(T(`Fee retainer **${rp(c.retainer.fee)}** ${payTerm(c.retainer) ? 'nilai kontrak (per termin)' : 'per bulan'}.`, `Retainer fee **${rp(c.retainer.fee)}** ${payTerm(c.retainer) ? 'contract value (by instalment)' : 'per month'}.`));
+  pts.push(T(`Tagihan: ${invs.length} invoice, lunas ${rp(paid)}, belum dibayar ${open.length} invoice (${rp(sum(open, i => i.amount))})${od.length ? `, **${od.length} lewat jatuh tempo**` : ''}.`, `Invoices: ${invs.length} issued, paid ${rp(paid)}, unpaid ${open.length} (${rp(sum(open, i => i.amount))})${od.length ? `, **${od.length} overdue**` : ''}.`));
+  if (m) { const l = latest(m); if (l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0) pts.push(T(`Langkah selanjutnya **terlambat ${-daysFrom(l.nextDate)} hari** dari target.`, `The next step is **${-daysFrom(l.nextDate)} days past** its target date.`));
+    if (l && m.status !== 'Selesai' && daysFrom(l.date) < -30) pts.push(T(`Tracking terakhir diperbarui ${-daysFrom(l.date)} hari yang lalu.`, `Tracking was last updated ${-daysFrom(l.date)} days ago.`)); }
+  if (c.retainer) { const over = svcsAt(c, CUR_YM).filter(sv => svcUsed(c.id, sv.name, CUR_YM) > sv.quota); if (over.length) pts.push(T(`Melebihi kuota bulan ini: ${over.map(sv => sv.name).join(', ')}.`, `Over quota this month: ${over.map(sv => tr(sv.name)).join(', ')}.`));
+    const st = contractState(c); if (st === 'Segera berakhir' || st === 'Kontrak berakhir') pts.push(T(`Kontrak retainer ${st.toLowerCase()} (${fDate(c.retainer.end)}).`, `Retainer contract ${tr(st).toLowerCase()} (${fDate(c.retainer.end)}).`)); }
+  y = wHeading(doc, wNeed(doc, y, 40), no, T('Catatan untuk pimpinan', 'Notes for management'));
+  y = pdfPara(doc, y, T('Bagian ini hanya untuk internal firma dan tidak disertakan dalam versi klien.', 'This section is for internal use only and is not included in the client version.'), 9);
+  return wBullets(doc, y - 1, pts.map(t => t.replace(/\*\*/g, '')));
+}
+function quotaUsageRows(c, ym, cl){
+  return S.usage.filter(u => u.clientId === c.id && u.date.slice(0,7) === ym).sort((a,b) => a.date.localeCompare(b.date))
+    .map(u => { const sv = c.retainer.services.find(x => x.name === u.service); return [fDate(u.date), tr(u.service), u.title, u.matterId ? (matter(u.matterId)?.title || '-') : '-', `${u.qty} ${trU(sv ? sv.unit : usageUnit(u, c), u.qty)}`, ...(cl ? [] : [user(u.by)?.short || '-'])]; });
+}
+const usageCols = cl => [[T('Tanggal', 'Date'), T('Jasa hukum', 'Service'), T('Uraian pekerjaan', 'Work description'), T('Perkara terkait', 'Related matter'), T('Jumlah', 'Qty'), ...(cl ? [] : [T('Dikerjakan oleh', 'Handled by')])], cl ? {0:{cellWidth:24}, 1:{cellWidth:34}, 3:{cellWidth:36}, 4:{cellWidth:22}} : {0:{cellWidth:24}, 1:{cellWidth:30}, 3:{cellWidth:30}, 4:{cellWidth:20}, 5:{cellWidth:27}}];
+const qStatus = (u, q, unit) => { const left = q - u; return left > 0 ? [T(`Sisa ${left} ${unit}`, `${left} ${trU(unit, left)} left`), OKC] : left === 0 ? [T('Kuota habis', 'Quota used up'), GOLD] : [T(`Lebih ${-left} ${unit}`, `${-left} ${trU(unit, -left)} over`), BAD]; };
 function qMeters(doc, y, c, ym){
   const W = doc.internal.pageSize.getWidth();
   svcsAt(c, ym).forEach(sv => { const u = svcUsed(c.id, sv.name, ym), st = qStatus(u, sv.quota, sv.unit); y = wNeed(doc, y, 16);
-    doc.setFont('helvetica','bold'); doc.setFontSize(9.8); doc.setTextColor(...NAVY); doc.text(pdfText(sv.name), WM, y);
+    doc.setFont('helvetica','bold'); doc.setFontSize(9.8); doc.setTextColor(...NAVY); doc.text(pdfText(tr(sv.name)), WM, y);
     doc.setFont('helvetica','bold'); doc.setFontSize(9); doc.setTextColor(...st[1]); doc.text(pdfText(st[0]), W - WM, y, {align:'right'});
-    const sw = doc.getTextWidth(pdfText(st[0])); doc.setFont('helvetica','normal'); doc.setTextColor(...GREY); doc.text(pdfText(`${u} dari ${sv.quota} ${sv.unit} terpakai  |  `), W - WM - sw, y, {align:'right'});
+    const sw = doc.getTextWidth(pdfText(st[0])); doc.setFont('helvetica','normal'); doc.setTextColor(...GREY); doc.text(pdfText(T(`${u} dari ${sv.quota} ${sv.unit} terpakai  |  `, `${u} of ${sv.quota} ${tr(sv.unit)} used  |  `)), W - WM - sw, y, {align:'right'});
     bBar(doc, WM, y + 2.4, W - 2*WM, 3.4, u, sv.quota); y += 13; });
   doc.setTextColor(...INK); return y + 1;
 }
-const qCard = (doc, y, c, ym) => { const st = contractState(c), k = retAt(c, ym), past = k !== c.retainer; return bCard(doc, y, [['Klien', c.name], ['PIC klien', c.pic || '-'], ['Periode kontrak', `${fDate(c.retainer.start)} s.d. ${fDate(c.retainer.end)}`], ['Status kontrak', st + (st === 'Segera berakhir' ? ` (${daysFrom(c.retainer.end)} hari lagi)` : ''), st === 'Kontrak berakhir' ? BAD : st === 'Segera berakhir' ? GOLD : OKC], ...(past ? [['Kontrak yang berlaku pada periode ini', `${fDate(k.start)} s.d. ${fDate(k.end)} (sudah diperbarui)`]] : []), ...((c.retainer.history || []).length ? [['Riwayat perpanjangan', `${c.retainer.history.length} kali diperbarui. Kontrak pertama mulai ${fDate(c.retainer.history[0].start)}.`, null, true]] : []), ['Jasa hukum dalam retainer', noQuota(c, ym) ? 'Tanpa kuota jasa hukum (tidak ada batas jumlah pekerjaan per bulan)' : svcsAt(c, ym).map((sv, k) => `${k + 1}. ${sv.name}: ${sv.quota} ${sv.unit} per bulan`).join('\n'), null, true]]); };
-function qClient(doc, y, c, ym, no){
-  y = wHeading(doc, y, no[0], 'Informasi kontrak'); y = qCard(doc, y, c, ym);
+const qCard = (doc, y, c, ym) => { const st = contractState(c), k = retAt(c, ym), past = k !== c.retainer; return bCard(doc, y, [[T('Klien', 'Client'), c.name], [T('PIC klien', 'Client contact'), c.pic || '-'], [T('Periode kontrak', 'Contract period'), `${fDate(c.retainer.start)} ${T('s.d.', 'to')} ${fDate(c.retainer.end)}`], [T('Status kontrak', 'Contract status'), tr(st) + (st === 'Segera berakhir' ? T(` (${daysFrom(c.retainer.end)} hari lagi)`, ` (${daysFrom(c.retainer.end)} days left)`) : ''), st === 'Kontrak berakhir' ? BAD : st === 'Segera berakhir' ? GOLD : OKC], ...(past ? [[T('Kontrak yang berlaku pada periode ini', 'Contract applicable to this period'), `${fDate(k.start)} ${T('s.d.', 'to')} ${fDate(k.end)} ${T('(sudah diperbarui)', '(since renewed)')}`]] : []), ...((c.retainer.history || []).length ? [[T('Riwayat perpanjangan', 'Renewal history'), T(`${c.retainer.history.length} kali diperbarui. Kontrak pertama mulai ${fDate(c.retainer.history[0].start)}.`, `Renewed ${c.retainer.history.length} time(s). First contract started on ${fDate(c.retainer.history[0].start)}.`), null, true]] : []), [T('Jasa hukum dalam retainer', 'Services under the retainer'), noQuota(c, ym) ? T('Tanpa kuota jasa hukum (tidak ada batas jumlah pekerjaan per bulan)', 'No service quota (no monthly limit on the amount of work)') : svcsAt(c, ym).map((sv, k) => T(`${k + 1}. ${sv.name}: ${sv.quota} ${sv.unit} per bulan`, `${k + 1}. ${tr(sv.name)}: ${sv.quota} ${tr(sv.unit)} per month`)).join('\n'), null, true]]); };
+function qClient(doc, y, c, ym, no, cl){
+  y = wHeading(doc, y, no[0], T('Informasi kontrak', 'Contract details')); y = qCard(doc, y, c, ym);
   if (noQuota(c, ym)) { const g = usageGroups(c, ym);
-    y = wHeading(doc, y, no[1], 'Pemakaian jasa hukum ' + ymLabel(ym));
-    y = pdfPara(doc, y, `Perjanjian retainer ${c.name} tidak menetapkan kuota jasa hukum per bulan, sehingga pekerjaan dilayani tanpa batas jumlah selama masa kontrak. ${g.length ? `Pada ${ymLabel(ym)}, pekerjaan yang dikerjakan adalah sebagai berikut:` : `Belum ada pekerjaan yang tercatat pada ${ymLabel(ym)}.`}`, 9.5);
-    if (g.length) y = wBullets(doc, y - 1, g.map(x => `${x.name}: ${x.qty} ${x.unit} (${x.n} pekerjaan)`));
+    y = wHeading(doc, y, no[1], T('Pemakaian jasa hukum ', 'Services used in ') + ymLabel(ym));
+    y = pdfPara(doc, y, T(`Perjanjian retainer ${c.name} tidak menetapkan kuota jasa hukum per bulan, sehingga pekerjaan dilayani tanpa batas jumlah selama masa kontrak. ${g.length ? `Pada ${ymLabel(ym)}, pekerjaan yang dikerjakan adalah sebagai berikut:` : `Belum ada pekerjaan yang tercatat pada ${ymLabel(ym)}.`}`,
+      `The retainer agreement with ${c.name} does not set a monthly service quota, so work is provided without a monthly limit during the contract term. ${g.length ? `In ${ymLabel(ym)}, the following work was performed:` : `No work has been recorded for ${ymLabel(ym)} yet.`}`), 9.5);
+    if (g.length) y = wBullets(doc, y - 1, g.map(x => T(`${x.name}: ${x.qty} ${x.unit} (${x.n} pekerjaan)`, `${tr(x.name)}: ${x.qty} ${tr(x.unit)} (${x.n} item${x.n === 1 ? '' : 's'})`)));
   } else {
-  y = wHeading(doc, y, no[1], 'Pemakaian kuota ' + ymLabel(ym));
-  y = pdfPara(doc, y, `Pada ${ymLabel(ym)}, pemakaian jasa hukum ${c.name} adalah sebagai berikut:`, 9.5);
-  y = wBullets(doc, y - 1, svcsAt(c, ym).map(sv => { const u = svcUsed(c.id, sv.name, ym), left = sv.quota - u; return `${sv.name}: ${u} dari ${sv.quota} ${sv.unit} terpakai (${left > 0 ? 'sisa ' + left + ' ' + sv.unit : left === 0 ? 'kuota habis' : 'melebihi kuota ' + (-left) + ' ' + sv.unit}).`; }), true);
-  { const st = contractState(c); y = pdfPara(doc, y - 1, st === 'Kontrak berakhir' ? `Kontrak retainer telah berakhir pada ${fLong(c.retainer.end)}.` : st === 'Segera berakhir' ? `Kontrak retainer akan berakhir pada ${fLong(c.retainer.end)} (${daysFrom(c.retainer.end)} hari lagi).` : `Kontrak berlaku sampai ${fLong(c.retainer.end)}.`, 9.5); }
+  y = wHeading(doc, y, no[1], T('Pemakaian kuota ', 'Quota usage, ') + ymLabel(ym));
+  y = pdfPara(doc, y, T(`Pada ${ymLabel(ym)}, pemakaian jasa hukum ${c.name} adalah sebagai berikut:`, `In ${ymLabel(ym)}, ${c.name} used the following services:`), 9.5);
+  y = wBullets(doc, y - 1, svcsAt(c, ym).map(sv => { const u = svcUsed(c.id, sv.name, ym), left = sv.quota - u;
+    return T(`${sv.name}: ${u} dari ${sv.quota} ${sv.unit} terpakai (${left > 0 ? 'sisa ' + left + ' ' + sv.unit : left === 0 ? 'kuota habis' : 'melebihi kuota ' + (-left) + ' ' + sv.unit}).`,
+      `${tr(sv.name)}: ${u} of ${sv.quota} ${tr(sv.unit)} used (${left > 0 ? left + ' ' + trU(sv.unit, left) + ' remaining' : left === 0 ? 'quota fully used' : (-left) + ' ' + trU(sv.unit, -left) + ' over quota'}).`); }), true);
+  { const st = contractState(c); y = pdfPara(doc, y - 1, st === 'Kontrak berakhir' ? T(`Kontrak retainer telah berakhir pada ${fLong(c.retainer.end)}.`, `The retainer contract expired on ${fLong(c.retainer.end)}.`) : st === 'Segera berakhir' ? T(`Kontrak retainer akan berakhir pada ${fLong(c.retainer.end)} (${daysFrom(c.retainer.end)} hari lagi).`, `The retainer contract will expire on ${fLong(c.retainer.end)} (${daysFrom(c.retainer.end)} days from now).`) : T(`Kontrak berlaku sampai ${fLong(c.retainer.end)}.`, `The contract is valid until ${fLong(c.retainer.end)}.`), 9.5); }
   y = qMeters(doc, y + 2, c, ym);
   }
-  y = wHeading(doc, wNeed(doc, y, 50), no[2], 'Rincian pekerjaan ' + ymLabel(ym));
-  const rows = quotaUsageRows(c, ym);
-  y = pdfPara(doc, y, rows.length ? `${rows.length} pekerjaan tercatat selama ${ymLabel(ym)}, diurutkan berdasarkan tanggal.` : `Belum ada pekerjaan yang tercatat untuk ${ymLabel(ym)}.`, 9.5);
-  if (rows.length) y = tbl(doc, y, USAGE_COLS[0], rows, USAGE_COLS[1]);
+  y = wHeading(doc, wNeed(doc, y, 50), no[2], T('Rincian pekerjaan ', 'Work details, ') + ymLabel(ym));
+  const rows = quotaUsageRows(c, ym, cl); const uc = usageCols(cl);
+  y = pdfPara(doc, y, rows.length ? T(`${rows.length} pekerjaan tercatat selama ${ymLabel(ym)}, diurutkan berdasarkan tanggal.`, `${rows.length} item${rows.length === 1 ? '' : 's'} recorded in ${ymLabel(ym)}, in date order.`) : T(`Belum ada pekerjaan yang tercatat untuk ${ymLabel(ym)}.`, `No work has been recorded for ${ymLabel(ym)}.`), 9.5);
+  if (rows.length) y = tbl(doc, y, uc[0], rows, uc[1]);
   const months = quotaMonths(c, ym).slice(-6);
   if (months.length > 1 && no[3] && !noQuota(c, ym)) {
-    y = wHeading(doc, y, no[3], 'Rekap pemakaian per bulan');
-    y = pdfPara(doc, y, `Pemakaian ${months.length} bulan terakhir selama masa kontrak, dimulai dari bulan terbaru.`, 9.5);
-    y = tbl(doc, y, ['Bulan', ...svcsAt(c, ym).map(sv => `${sv.name} (kuota ${sv.quota})`)], months.slice().reverse().map(k => [ymLabel(k), ...svcsAt(c, ym).map(sv => { const u = svcUsed(c.id, sv.name, k); return `${u} ${sv.unit}${u > sv.quota ? ' (lebih)' : u === sv.quota ? ' (habis)' : ''}`; })]), {0:{cellWidth:34}});
+    y = wHeading(doc, y, no[3], T('Rekap pemakaian per bulan', 'Monthly usage summary'));
+    y = pdfPara(doc, y, T(`Pemakaian ${months.length} bulan terakhir selama masa kontrak, dimulai dari bulan terbaru.`, `Usage over the last ${months.length} months of the contract, most recent first.`), 9.5);
+    y = tbl(doc, y, [T('Bulan', 'Month'), ...svcsAt(c, ym).map(sv => T(`${sv.name} (kuota ${sv.quota})`, `${tr(sv.name)} (quota ${sv.quota})`))], months.slice().reverse().map(k => [ymLabel(k), ...svcsAt(c, ym).map(sv => { const u = svcUsed(c.id, sv.name, k); return `${u} ${trU(sv.unit, u)}${u > sv.quota ? T(' (lebih)', ' (over)') : u === sv.quota ? T(' (habis)', ' (full)') : ''}`; })]), {0:{cellWidth:34}});
   }
   return y;
 }
-function qClose(doc, y){
+function qClose(doc, y, cl){
   y = wNeed(doc, y + 2, 16);
   doc.setFillColor(...GOLDT); const W = doc.internal.pageSize.getWidth(); doc.setFont('helvetica','normal'); doc.setFontSize(8.8);
-  const t = doc.splitTextToSize(pdfText('Laporan ini disusun dari catatan pekerjaan tim Budihardjo Hardisurjo & Partners. Pemakaian yang melebihi kuota dapat dibahas bersama sesuai ketentuan perjanjian retainer. Apabila ada pertanyaan atas laporan ini, silakan menghubungi PIC kami.'), W - 2*WM - 10);
+  const t = doc.splitTextToSize(pdfText(cl
+    ? T('Laporan ini disusun dari catatan pekerjaan tim Budihardjo Hardisurjo & Partners. Pemakaian yang melebihi kuota dapat kita bahas bersama sesuai ketentuan perjanjian retainer. Apabila ada pertanyaan atas laporan ini, Bapak/Ibu dapat menghubungi PIC kami.', 'This report is prepared from the work records of the Budihardjo Hardisurjo & Partners team. Any usage above the quota can be discussed together in line with the retainer agreement. If you have any questions about this report, please contact your lead counsel.')
+    : T('Laporan ini disusun dari catatan pekerjaan tim Budihardjo Hardisurjo & Partners untuk bahan pertimbangan pimpinan. Pemakaian yang melebihi kuota perlu dibahas dengan klien sesuai ketentuan perjanjian retainer.', 'This report is prepared from the work records of the Budihardjo Hardisurjo & Partners team for management review. Usage above the quota should be discussed with the client in line with the retainer agreement.')), W - 2*WM - 10);
   const h = t.length * 4.3 + 6; doc.roundedRect(WM, y, W - 2*WM, h, 1.6, 1.6, 'F'); doc.setFillColor(...GOLD); doc.rect(WM, y + 2.5, 1.1, h - 5, 'F');
   doc.setTextColor(70,70,70); doc.text(t, WM + 5, y + 5, {lineHeightFactor:1.35}); doc.setTextColor(...INK); return y + h + 4;
 }
-function buildQuotaPDF(list, ym){
+function buildQuotaPDF(list, ym, o){
+  o = o || {}; const cl = o.aud === 'client';
   const doc = pdfNew('portrait'); doc.__wm = WM; doc.__top = 24; const single = list.length === 1, c0 = list[0];
-  const meta = `Periode ${ymLabel(ym)}  |  ${printMeta()}`;
-  let y = bHead(doc, 'LAPORAN KUOTA RETAINER', 'Laporan Penggunaan Kuota Retainer', single ? c0.name : `Semua klien retainer (${list.length} klien)`, meta, 'Rahasia');
+  const conf = cl ? T('Rahasia - untuk klien', 'Confidential - prepared for the client') : T('Rahasia - untuk internal firma', 'Confidential - internal use only');
+  const meta = `${T('Periode', 'Period')} ${ymLabel(ym)}  |  ${printMeta()}`;
+  let y = bHead(doc, T('LAPORAN KUOTA RETAINER', 'RETAINER QUOTA REPORT'), T('Laporan Penggunaan Kuota Retainer', 'Retainer Quota Usage Report'), single ? c0.name : T(`Semua klien retainer (${list.length} klien)`, `All retainer clients (${list.length} clients)`), meta, conf);
   const cnt = (c, f) => svcsAt(c, ym).filter(sv => f(svcUsed(c.id, sv.name, ym), sv.quota)).length;
   const jobs = c => S.usage.filter(u => u.clientId === c.id && u.date.slice(0,7) === ym).length;
   if (single) {
     const c = c0, n = svcsAt(c, ym).length, nq = noQuota(c, ym), inQ = cnt(c, (u, q) => u < q), over = cnt(c, (u, q) => u > q), end = daysFrom(c.retainer.end);
-    y = bTiles(doc, y, [['Pekerjaan bulan ini', String(jobs(c)), ymLabel(ym), 'gold'], ...(nq ? [['Jenis retainer', 'Tanpa kuota', 'Fee bulanan tetap'], ['Batas pekerjaan', 'Tidak ada', 'Tanpa batas jumlah per bulan']] : [['Jasa hukum', String(n), 'Dalam perjanjian retainer'], ['Masih ada sisa kuota', `${inQ} dari ${n}`, over ? `${over} melebihi kuota` : 'Tidak ada yang melebihi kuota', over ? 'bad' : '']]), ['Kontrak berakhir', fDate(c.retainer.end), end >= 0 ? `${end} hari lagi` : 'Sudah berakhir', end < 0 ? 'bad' : '']], 4);
-    y = qClient(doc, y, c, ym, [1, 2, 3, 4]); qClose(doc, y);
-    bFinish(doc, `Kuota Retainer - ${c.name} - ${ymLabel(ym)}`, 'Rahasia');
+    if (cl) { y = letterTo(doc, y, c); y = pdfPara(doc, y, T('Dengan hormat,', 'Dear Sir/Madam,'), 10);
+      y = pdfPara(doc, y - 1, T(`Bersama ini kami sampaikan laporan penggunaan jasa hukum dalam perjanjian retainer **${c.name}** untuk periode **${ymLabel(ym)}**.`, `Please find below the report on legal services used under the retainer agreement with **${c.name}** for the period of **${ymLabel(ym)}**.`), 10); }
+    y = bTiles(doc, y, [[T('Pekerjaan bulan ini', 'Work this month'), String(jobs(c)), ymLabel(ym), 'gold'], ...(nq ? [[T('Jenis retainer', 'Retainer type'), T('Tanpa kuota', 'No quota'), T('Fee bulanan tetap', 'Fixed monthly fee')], [T('Batas pekerjaan', 'Work limit'), T('Tidak ada', 'None'), T('Tanpa batas jumlah per bulan', 'No monthly limit')]] : [[T('Jasa hukum', 'Services'), String(n), T('Dalam perjanjian retainer', 'Under the retainer')], [T('Masih ada sisa kuota', 'Quota remaining'), T(`${inQ} dari ${n}`, `${inQ} of ${n}`), over ? T(`${over} melebihi kuota`, `${over} over quota`) : T('Tidak ada yang melebihi kuota', 'None over quota'), over ? 'bad' : '']]), [T('Kontrak berakhir', 'Contract ends'), fDate(c.retainer.end), end >= 0 ? T(`${end} hari lagi`, `${end} days left`) : T('Sudah berakhir', 'Expired'), end < 0 ? 'bad' : '']], 4);
+    y = qClient(doc, y, c, ym, [1, 2, 3, 4], cl);
+    if (!cl) y = mpNotes(doc, y, c, null, 5);
+    y = qClose(doc, y, cl);
+    if (cl) { y = wNeed(doc, y + 2, 60); y = pdfPara(doc, y, T('Atas kepercayaan yang diberikan kepada **Budihardjo Hardisurjo & Partners**, kami mengucapkan terima kasih.', 'Thank you for your continued trust in **Budihardjo Hardisurjo & Partners**.'), 10); wSign(doc, y + 2, [{...SIGNERS[2], cap:''}]); }
+    else { y = wNeed(doc, y + 2, 66); wSign(doc, y, [{cap:T('Disusun oleh,', 'Prepared by,'), name:me.name, role:tr(catOf(me)), img:/^Tiur\b/.test(me.name || '') ? SIGN_TIUR : null}, ...mpSigners()]); }
+    bFinish(doc, T('Kuota Retainer - ', 'Retainer Quota - ') + `${c.name} - ${ymLabel(ym)}`, conf);
     return doc;
   }
   let full = 0, over = 0; list.forEach(c => { full += cnt(c, (u, q) => u === q); over += cnt(c, (u, q) => u > q); });
-  y = bTiles(doc, y, [['Klien retainer', String(list.length), 'Tercakup dalam laporan', 'gold'], ['Pekerjaan tercatat', String(sum(list, jobs)), ymLabel(ym)], ['Kuota habis', String(full), 'Jasa hukum'], ['Melebihi kuota', String(over), over ? 'Perlu dibahas dengan klien' : 'Semua dalam kuota', over ? 'bad' : '']], 4);
-  y = pdfPara(doc, y, `Laporan ini merangkum pemakaian kuota jasa hukum setiap klien retainer pada ${ymLabel(ym)}. Bagian pertama berisi ringkasan semua klien, lalu setiap klien dijelaskan pada halaman tersendiri.`);
-  y = wHeading(doc, y, 1, 'Ringkasan semua klien');
+  y = bTiles(doc, y, [[T('Klien retainer', 'Retainer clients'), String(list.length), T('Tercakup dalam laporan', 'Covered in this report'), 'gold'], [T('Pekerjaan tercatat', 'Work recorded'), String(sum(list, jobs)), ymLabel(ym)], [T('Kuota habis', 'Quota used up'), String(full), T('Jasa hukum', 'Services')], [T('Melebihi kuota', 'Over quota'), String(over), over ? T('Perlu dibahas dengan klien', 'To be discussed with clients') : T('Semua dalam kuota', 'All within quota'), over ? 'bad' : '']], 4);
+  y = pdfPara(doc, y, T(`Laporan ini merangkum pemakaian kuota jasa hukum setiap klien retainer pada ${ymLabel(ym)}. Bagian pertama berisi ringkasan semua klien, lalu setiap klien dijelaskan pada halaman tersendiri.`, `This report summarises the service quota usage of each retainer client in ${ymLabel(ym)}. The first section gives an overview of all clients, followed by a separate page for each client.`));
+  y = wHeading(doc, y, 1, T('Ringkasan semua klien', 'Overview of all clients'));
   const rows = list.flatMap(c => svcsAt(c, ym).map(sv => ({c, sv, u:svcUsed(c.id, sv.name, ym)})));
-  y = tbl(doc, y, ['Klien','Jasa hukum','Pemakaian','Terpakai / kuota','Keterangan'], rows.map(r => [r.c.name, r.sv.name, '', `${r.u} / ${r.sv.quota} ${r.sv.unit}`, qStatus(r.u, r.sv.quota, r.sv.unit)[0]]),
+  y = tbl(doc, y, [T('Klien', 'Client'), T('Jasa hukum', 'Service'), T('Pemakaian', 'Usage'), T('Terpakai / kuota', 'Used / quota'), T('Keterangan', 'Remarks')], rows.map(r => [r.c.name, tr(r.sv.name), '', `${r.u} / ${r.sv.quota} ${tr(r.sv.unit)}`, qStatus(r.u, r.sv.quota, r.sv.unit)[0]]),
     {0:{cellWidth:50}, 2:{cellWidth:38}, 3:{cellWidth:28}, 4:{cellWidth:28}}, barDraw(2, i => [rows[i].u, rows[i].sv.quota]));
-  { const nq = list.filter(c => noQuota(c, ym)); if (nq.length) y = pdfPara(doc, y + 2, `Klien retainer tanpa kuota jasa hukum (tidak ada batas pekerjaan per bulan): ${nq.map(c => c.name).join(', ')}.`, 9.5); }
+  { const nq = list.filter(c => noQuota(c, ym)); if (nq.length) y = pdfPara(doc, y + 2, T(`Klien retainer tanpa kuota jasa hukum (tidak ada batas pekerjaan per bulan): ${nq.map(c => c.name).join(', ')}.`, `Retainer clients without a service quota (no monthly limit): ${nq.map(c => c.name).join(', ')}.`), 9.5); }
   let last = 40; list.forEach((c, i) => { doc.addPage(); let yy = doc.__top;
-    doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...GOLD); doc.text(`KLIEN ${i + 1} DARI ${list.length}`, WM, yy);
+    doc.setFont('helvetica','bold'); doc.setFontSize(8); doc.setTextColor(...GOLD); doc.text(T(`KLIEN ${i + 1} DARI ${list.length}`, `CLIENT ${i + 1} OF ${list.length}`), WM, yy);
     doc.setFontSize(16); doc.setTextColor(...NAVY); doc.text(pdfText(c.name), WM, yy + 8); yy += 15;
-    last = qClient(doc, yy, c, ym, [`${i + 2}.1`, `${i + 2}.2`, `${i + 2}.3`, null]); });
-  qClose(doc, last);
-  bFinish(doc, `Kuota Retainer - Semua klien - ${ymLabel(ym)}`, 'Rahasia');
+    last = qClient(doc, yy, c, ym, [`${i + 2}.1`, `${i + 2}.2`, `${i + 2}.3`, null], false); });
+  last = qClose(doc, last, false);
+  last = wNeed(doc, last + 2, 66); wSign(doc, last, [{cap:T('Disusun oleh,', 'Prepared by,'), name:me.name, role:tr(catOf(me)), img:/^Tiur\b/.test(me.name || '') ? SIGN_TIUR : null}, ...mpSigners()]);
+  bFinish(doc, T('Kuota Retainer - Semua klien - ', 'Retainer Quota - All clients - ') + ymLabel(ym), conf);
   return doc;
 }
-async function downloadQuota(cid, ym){
+async function downloadQuota(cid, ym, o){
+  o = o || {lang:'id', aud:'mp'};
   if (!pdfReady()) { toast('Modul PDF belum termuat. Periksa koneksi lalu coba lagi.'); return; }
   const rets = S.clients.filter(c => c.engagement === 'Retainer' && c.retainer);
   const list = cid && cid !== 'all' ? rets.filter(c => c.id === cid) : rets;
   if (!list.length) { toast('Belum ada klien retainer untuk dilaporkan.'); return; }
-  const slug = t => t.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').slice(0, 50);
-  try { await saveFile(fileName(TODAY, list.length === 1 ? list[0].name : 'Internal', `Laporan Kuota Retainer ${ymLabel(ym)}${list.length === 1 ? '' : ' - Semua Klien'}`, 'pdf'), buildQuotaPDF(list, ym).output('blob')); }
+  const en = o.lang === 'en', cl = o.aud === 'client';
+  const nm = withLang(o.lang, () => `${T('Laporan Kuota Retainer', 'Retainer Quota Report')} ${ymLabel(ym)}${list.length === 1 ? '' : T(' - Semua Klien', ' - All Clients')}`) + ` (${cl ? (en ? 'Client' : 'Klien') : (en ? 'Management' : 'Pimpinan')}${en ? ', EN' : ''})`;
+  try { const blob = withLang(o.lang, () => buildQuotaPDF(list, ym, o).output('blob')); await saveFile(fileName(TODAY, list.length === 1 ? list[0].name : 'Internal', nm, 'pdf'), blob); }
   catch (e) { toast('Laporan gagal dibuat: ' + (e && e.message ? e.message : 'kesalahan tidak diketahui')); }
 }
+async function downloadMatterReport(id, o){
+  if (!pdfReady()) { toast('Modul PDF belum termuat. Periksa koneksi lalu coba lagi.'); return; }
+  const m = matter(id); const en = o.lang === 'en', cl = o.aud === 'client';
+  const nm = withLang(o.lang, () => T('Laporan Perkembangan Perkara - ', 'Matter Progress Report - ')) + m.title.slice(0, 80) + ` (${cl ? (en ? 'Client' : 'Klien') : (en ? 'Management' : 'Pimpinan')}${en ? ', EN' : ''})`;
+  try { const blob = withLang(o.lang, () => buildMatterPDF(m, o).output('blob')); await saveFile(fileName(TODAY, client(m.clientId).name, nm, 'pdf'), blob); }
+  catch (e) { toast('Laporan gagal dibuat: ' + (e && e.message ? e.message : 'kesalahan tidak diketahui')); }
+}
+/* pilihan bahasa dan penerima sebelum unduh */
+const REP = {lang:'id', aud:'mp'};
+try { const v = JSON.parse(localStorage.getItem('bhp-rep-opts') || 'null'); if (v && v.lang) Object.assign(REP, v); } catch (e) {}
+function repOpts(kind, d){
+  const opt = (name, val, title, sub, cur) => `<label class="pm-opt"><input type="radio" name="${name}" value="${val}" ${cur === val ? 'checked' : ''}><span class="pm-box"><span class="pm-t">${title}</span><span class="pm-d">${sub}</span></span></label>`;
+  const what = kind === 'matter' ? `Laporan perkembangan perkara: <b>${esc(matter(d.id).title)}</b>` : `Laporan kuota retainer: <b>${d.c && d.c !== 'all' ? esc(client(d.c).name) : 'semua klien retainer'}</b> · ${esc(ymLabel(d.ym))}`;
+  const clientOk = !(kind === 'quota' && (!d.c || d.c === 'all'));
+  openModal('Unduh laporan', `<form class="form" data-form="repGo" data-kind="${kind}" data-id="${esc(d.id || '')}" data-c="${esc(d.c || '')}" data-ym="${esc(d.ym || '')}">
+    <div class="note">${what}</div>
+    <div class="field"><label>Bahasa laporan</label><div class="pic-mode" role="radiogroup">${opt('lang', 'id', 'Bahasa Indonesia', 'Laporan dalam bahasa Indonesia', REP.lang)}${opt('lang', 'en', 'English', 'Report in English', REP.lang)}</div></div>
+    <div class="field"><label>Laporan untuk</label><div class="pic-mode" role="radiogroup">${opt('aud', 'mp', 'Pimpinan', 'Versi internal: catatan fee, tagihan, keterlambatan, dan tanda tangan persetujuan Managing Partner', clientOk ? REP.aud : 'mp')}${clientOk ? opt('aud', 'client', 'Klien', 'Siap dikirim ke klien: ditujukan kepada klien, tanpa catatan internal, fee, atau nama pencatat', REP.aud) : ''}</div>${clientOk ? '' : '<span class="hint">Laporan gabungan semua klien hanya tersedia untuk pimpinan. Pilih satu klien untuk versi klien.</span>'}</div>
+    <div class="note sub">Isi catatan yang diketik tim (uraian, langkah selanjutnya, judul perkara) dicetak sesuai aslinya. Untuk versi English, pastikan catatan tersebut juga ditulis dalam bahasa Inggris bila diperlukan.</div>
+    ${foot('Unduh PDF')}</form>`);
+}
+
 /* Format nama file: DDMMYYYY-(BHP-Nama Klien/Internal) - Nama File.ext */
 const fileName = (date, party, name, ext) => `${String(date).split('-').reverse().join('')}-(BHP-${party || 'Internal'}) - ${name}.${ext}`.replace(/[\\/:*?"<>|\n\r\t]+/g, ' ').replace(/ {2,}/g, ' ');
 async function saveFile(filename, blob){
@@ -2070,7 +2171,7 @@ async function saveFile(filename, blob){
 async function downloadReport(kind, id){
   if (!pdfReady()) { toast('Modul PDF belum termuat. Periksa koneksi lalu coba lagi.'); return; }
   try {
-    if (kind === 'one') { const m = matter(id); await saveFile(fileName(TODAY, client(m.clientId).name, 'Laporan Perkembangan Perkara - ' + m.title.slice(0, 80), 'pdf'), buildMatterPDF(m).output('blob')); }
+    if (kind === 'one') { await downloadMatterReport(id, {lang:'id', aud:'mp'}); }
     else { const list = trackList(); if (!list.length) { toast('Tidak ada perkara untuk dilaporkan.'); return; } await saveFile(fileName(TODAY, 'Internal', 'Laporan Ringkas Tracking Perkara', 'pdf'), buildSummaryPDF(list).output('blob')); }
   } catch (e) { toast('Laporan gagal dibuat: ' + (e && e.message ? e.message : 'kesalahan tidak diketahui')); }
 }
@@ -3593,7 +3694,7 @@ function bFinish(doc, label, conf){
     doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.line(WM, H - 14, W - WM, H - 14);
     doc.setFont('helvetica','bold'); doc.setFontSize(7.6); doc.setTextColor(...NAVY); doc.text('Budihardjo Hardisurjo & Partners', WM, H - 9.8);
     const bw = doc.getTextWidth('Budihardjo Hardisurjo & Partners'); doc.setFont('helvetica','normal'); doc.setTextColor(...GREY); doc.text(pdfText('  |  ' + conf), WM + bw, H - 9.8);
-    doc.text(`Halaman ${i} dari ${n}`, W - WM, H - 9.8, {align:'right'}); }
+    doc.text(T(`Halaman ${i} dari ${n}`, `Page ${i} of ${n}`), W - WM, H - 9.8, {align:'right'}); }
   doc.setTextColor(...INK);
 }
 function bTiles(doc, y, tiles, cols){
@@ -3611,7 +3712,7 @@ function bBar(doc, x, y, w, h, used, quota, good){
   const r = quota ? used / quota : 0; doc.setFillColor(...TRACK); doc.roundedRect(x, y, w, h, h/2, h/2, 'F');
   const fw = Math.max(r > 0 ? h : 0, Math.min(1, r) * w); if (fw) { doc.setFillColor(...(good ? (r >= 1 ? OKC : r >= 0.6 ? NAVY : BAD) : r > 1 ? BAD : r === 1 ? GOLD : NAVY)); doc.roundedRect(x, y, fw, h, h/2, h/2, 'F'); }
 }
-const qStatus = (u, q, unit) => { const left = q - u; return left > 0 ? [`Sisa ${left} ${unit}`, OKC] : left === 0 ? ['Kuota habis', GOLD] : [`Lebih ${-left} ${unit}`, BAD]; };
+
 function bChart(doc, y, data, fmt){
   const W = doc.internal.pageSize.getWidth(), h = 40, x0 = WM + 2, w = W - 2*WM - 4; y = wNeed(doc, y, h + 14);
   doc.setFillColor(...ZEBRA); doc.roundedRect(WM, y, W - 2*WM, h + 12, 1.6, 1.6, 'F');
@@ -3882,12 +3983,12 @@ const SIGNERS = [
 function wSign(doc, y, signers){ signers = signers || SIGNERS;
   const W = doc.internal.pageSize.getWidth(), gap = 8, cw = (W - 2*WM - gap * 2) / 3;
   doc.setFont('helvetica','normal'); doc.setFontSize(9.5); doc.setTextColor(...INK);
-  doc.text('Hormat kami,', WM, y + 3); y += 9;
+  doc.text(T('Hormat kami,', 'Sincerely,'), WM, y + 3); y += 9;
   signers.forEach((s, k) => {
     const x0 = WM + k * (cw + gap);
     doc.setFont('helvetica','normal'); doc.setFontSize(9); doc.setTextColor(...GREY); doc.text(s.cap, x0, y);
     if (s.img) { try { const ih = 17, iw = ih * 235 / 133; doc.addImage(s.img, 'PNG', x0 + 2, y + 3, Math.min(iw, cw - 4), ih); } catch (e) {} }
-    else { doc.setFontSize(7.6); doc.setTextColor(185,185,185); doc.text('(tanda tangan)', x0 + cw / 2, y + 13, {align:'center'}); }
+    else { doc.setFontSize(7.6); doc.setTextColor(185,185,185); doc.text(T('(tanda tangan)', '(signature)'), x0 + cw / 2, y + 13, {align:'center'}); }
     doc.setDrawColor(...NAVY); doc.setLineWidth(0.35); doc.line(x0, y + 23, x0 + cw, y + 23);
     /* nama dan gelar selalu satu baris: ukuran huruf diperkecil bila perlu */
     doc.setFont('helvetica','bold'); doc.setTextColor(...NAVY); let fs = 8.6; doc.setFontSize(fs);
@@ -3896,7 +3997,7 @@ function wSign(doc, y, signers){ signers = signers || SIGNERS;
     let ny = y + 32.4;
     doc.setFont('helvetica','normal'); doc.setFontSize(8.4); doc.setTextColor(...GREY);
     if (s.role) { doc.text(s.role, x0, ny); ny += 5; }
-    if (s.img) { doc.setFontSize(8); doc.text('Tanggal: ' + fDate(TODAY), x0, ny); }
+    if (s.img) { doc.setFontSize(8); doc.text(T('Tanggal: ', 'Date: ') + fDate(TODAY), x0, ny); }
   });
   doc.setTextColor(...INK);
   return y + 48;
@@ -4684,6 +4785,9 @@ const FORMS = {
     logAct(`menghapus tagihan ${invNoTxt(i)} (${client(i.clientId).name}, ${rpS(i.amount)})`, {view:'billing', kind:'invoice'});
     done('Tagihan dihapus'); },
   payUndoOk(d, f){ ACTS.payUndoDo(f.dataset.id); },
+  repGo(d, f){ REP.lang = d.lang === 'en' ? 'en' : 'id'; REP.aud = d.aud === 'client' ? 'client' : 'mp'; try { localStorage.setItem('bhp-rep-opts', JSON.stringify(REP)); } catch (e) {}
+    const o = {lang:REP.lang, aud:REP.aud}; closeModal();
+    if (f.dataset.kind === 'matter') downloadMatterReport(f.dataset.id, o); else downloadQuota(f.dataset.c, f.dataset.ym, f.dataset.c && f.dataset.c !== 'all' ? o : {lang:o.lang, aud:'mp'}); },
   savePay(d, f){
     const pd = d.paidOn; const amt = Math.round(parseFloat(d.amount)); const note = (d.note || '').trim();
     if (!pd || pd > TODAY) { toast('Isi tanggal dibayar (tidak boleh setelah hari ini).'); return; }
@@ -4846,7 +4950,7 @@ const ACTS = {
     if (o.tpl === 'report' && !o.matter) { const m = myMatters().find(x => x.status !== 'Selesai'); o.matter = m && m.id; }
     mailCompose(o); },
   async mailCopy(){ const t = mailText(); try { await navigator.clipboard.writeText(t); toast('Email tersalin. Tempel di webmail.'); } catch (e) { const b = document.getElementById('ml-body'); b.focus(); b.select(); toast('Salin otomatis tidak tersedia. Isi email sudah dipilih, tekan Ctrl+C.'); } },
-  mailPdf(){ if (ui.mailCtx && ui.mailCtx.matter) downloadReport('one', ui.mailCtx.matter); },
+  mailPdf(){ if (ui.mailCtx && ui.mailCtx.matter) repOpts('matter', {id:ui.mailCtx.matter}); },
   navMore(){ ui.navMore = !ui.navMore; render(); },
   dashMore(){ ui.dashMore = !ui.dashMore; render(); },
   propToggle(d){ const i = ui.propSel.indexOf(d.id); if (i >= 0) ui.propSel.splice(i, 1); else ui.propSel.push(d.id); render(); },
@@ -4904,7 +5008,7 @@ const ACTS = {
   addSup(){ const box = document.getElementById('sup-rows'); box.insertAdjacentHTML('beforeend', supRow('')); box.lastElementChild.querySelector('select').focus(); },
   rmSup(d, el){ el.closest('.svc-row').remove(); },
   openTrack(d){ closeModal(); openTrack(d.id, !!d.f); },
-  reportOne(d){ downloadReport('one', d.id); },
+  reportOne(d){ repOpts('matter', {id:d.id}); },
   reportAll(){ downloadReport('all'); },
   logUsage(d){ usageForm(d.c); },
   renewRet(d){ renewForm(client(d.id)); },
@@ -4958,7 +5062,7 @@ const ACTS = {
       <div class="note">File akan muncul di menu Dokumen dan bisa diedit langsung dari sana. Pastikan rekan tim punya akses ke file ini di Google Drive.</div>
       ${foot('Tautkan')}</form>`);
   },
-  quotaPdf(d){ downloadQuota(d.c, d.ym || ui.qMonth || CUR_YM); },
+  quotaPdf(d){ repOpts('quota', {c:d.c, ym:d.ym || ui.qMonth || CUR_YM}); },
   askDelUpdate(d){
     const m = matter(d.id); const u = (m.updates || []).find(x => x.id === d.u); if (!u) return;
     const isLatest = sortedUpdates(m)[0] === u;
