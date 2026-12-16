@@ -2771,7 +2771,7 @@ function legBulk(){
   const G2 = LEG.groups; const ok = G2.filter(g => !g.errs.length);
   return `<div class="form">
     <div class="callout">${ic('info')}<div>Untuk memasukkan banyak perkara sekaligus. Unduh template, isi di Excel atau Google Sheets (satu baris = satu riwayat penanganan; baris dengan judul perkara dan klien yang sama digabung menjadi satu perkara), simpan sebagai CSV, lalu pilih filenya di sini. Bisa juga salin tabel dari Excel lalu tempel di kotak di bawah.</div></div>
-    <div style="display:flex;gap:8px;flex-wrap:wrap">${btn(ic('download') + 'Unduh template (CSV)', 'legTemplate')}<label class="btn sm" for="leg-file">${ic('upload')}Pilih file CSV</label><input type="file" id="leg-file" accept=".csv,.txt,text/csv" hidden>${LEG.fileName ? `<span class="sub" style="align-self:center">${esc(LEG.fileName)}</span>` : ''}</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">${me.role === 'ma' ? btn(ic('upload') + 'Impor dari Excel (.xlsx)', 'xiOpen', {}, 'primary') : ''}${btn(ic('download') + 'Unduh template (CSV)', 'legTemplate')}<label class="btn sm" for="leg-file">${ic('upload')}Pilih file CSV</label><input type="file" id="leg-file" accept=".csv,.txt,text/csv" hidden>${LEG.fileName ? `<span class="sub" style="align-self:center">${esc(LEG.fileName)}</span>` : ''}</div>
     <div class="field"><label for="leg-paste">Atau tempel tabel di sini (termasuk baris judul kolom)</label><textarea id="leg-paste" rows="4" placeholder="${LEG_COLS.join('\t')}">${esc(LEG.fileName ? '' : LEG.src)}</textarea><div>${btn(ic('check') + 'Periksa data', 'legParse')}</div></div>
     <details class="sub"><summary>Keterangan kolom</summary><div style="line-height:1.7;margin-top:6px"><b>judul_perkara, klien</b>: wajib. Klien yang belum ada otomatis dibuat sebagai klien Case per Case.<br><b>bidang</b>: ${Object.keys(AREAS).join(', ')}.<br><b>mulai_ditangani, tanggal, target_langkah</b>: format 2025-03-17 atau 17/03/2025.<br><b>status_perkara</b>: Aktif, On Hold, atau Selesai. Untuk On Hold dan Selesai, uraian riwayat terakhir dipakai sebagai alasan atau hasil akhir.<br><b>pic_utama, pic_pendamping</b>: nama pengguna atau nama anggota tim; pendamping lebih dari satu dipisah tanda |.<br><b>langkah_selanjutnya, target_langkah</b>: cukup diisi di salah satu baris perkara tersebut.</div></details>
     <div id="leg-preview">${G2.length ? legPreview() : ''}</div>
@@ -2779,8 +2779,8 @@ function legBulk(){
     <div class="form-foot"><button type="button" class="btn" data-act="closeModal">Batal</button><button type="button" class="btn primary" data-act="legImport" ${ok.length ? '' : 'disabled'}>Impor ${ok.length} perkara</button></div>
   </div>`;
 }
-function legPreview(){
-  const G2 = LEG.groups; const bad = G2.filter(g => g.errs.length).length;
+function legPreview(){ return legPreviewOf(LEG.groups); }
+function legPreviewOf(G2){ const bad = G2.filter(g => g.errs.length).length;
   return `<div class="note" style="margin:4px 0 8px">${G2.length} perkara terbaca${bad ? `, <b class="t-bad">${bad} perlu diperbaiki</b> (tidak ikut diimpor)` : ', semua siap diimpor'}.</div>
   <div class="tbl-wrap"><table><thead><tr><th>Perkara</th><th>Klien</th><th>Status</th><th>Riwayat</th><th>PIC</th><th>Catatan</th></tr></thead><tbody>
   ${G2.map(g => `<tr><td style="min-width:200px"><div class="strong">${esc(g.title || '(tanpa judul)')}</div><div class="sub">${esc(g.area)} · mulai ${g.start && legValid(g.start) ? fDate(g.start) : '-'}</div></td><td>${esc(g.client)}${g.newClient ? ' <span class="pill">baru</span>' : ''}</td><td>${pill(g.status)}</td><td class="num">${g.hist.length}</td><td style="min-width:120px">${g.picMain ? esc(user(g.picMain).short) : '-'}${g.picSupport.length ? `<div class="sub">+ ${g.picSupport.map(x => esc(user(x).short)).join(', ')}</div>` : ''}</td>
@@ -2891,6 +2891,184 @@ document.addEventListener('change', e => {
     if (fl.size > 2 * 1024 * 1024) { toast('File terlalu besar (maksimal 2 MB).'); return; }
     const rd = new FileReader(); rd.onload = () => legLoadText(String(rd.result || ''), fl.name); rd.onerror = () => toast('File tidak bisa dibaca.'); rd.readAsText(fl); }
 });
+
+/* ---- Impor data terdahulu dari Excel (.xlsx/.xls/.csv): Klien, Perkara, Tagihan ---- */
+const XLSX_URL = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js';
+let xlsxP = null;
+function loadXlsx(){
+  if (window.XLSX) return Promise.resolve(window.XLSX);
+  return xlsxP || (xlsxP = new Promise((res, rej) => { const s = document.createElement('script'); s.src = XLSX_URL;
+    s.onload = () => window.XLSX ? res(window.XLSX) : rej(new Error('xlsx')); s.onerror = () => { xlsxP = null; rej(new Error('xlsx')); }; document.head.appendChild(s); }));
+}
+const XI_KLIEN = ['nama_klien','kategori','jenis_klien','industri','pic_klien','email_klien','klien_sejak','skema_pembayaran','fee_retainer','kontrak_mulai','kontrak_berakhir'];
+const XI_TAGIHAN = ['nomor_invoice','klien','judul_perkara','dasar_tagihan','tanggal_issue','jatuh_tempo','jumlah','status','tanggal_dibayar','keterangan'];
+const XI = {name:'', klien:[], perkara:[], perkaraErr:'', perkaraSrc:'', tagihan:[], loaded:false};
+const xiKey = h => String(h == null ? '' : h).trim().toLowerCase().replace(/\s+/g, '_');
+const xiIsEx = v => /^\(contoh\)/i.test(String(v || '').trim());
+function xiDate(v){
+  if (v == null || v === '') return '';
+  if (v instanceof Date) { if (isNaN(v)) return 'x'; const d = new Date(v.getTime() + 12 * 3600e3); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
+  if (typeof v === 'number') { if (v < 1 || v > 80000) return 'x'; const d = new Date(Date.UTC(1899, 11, 30) + Math.round(v) * 864e5); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; }
+  return legDate(v);
+}
+function xiAmount(v){
+  if (typeof v === 'number') return Math.round(v);
+  let t = String(v || '').replace(/[^\d,.-]/g, ''); if (!t) return NaN;
+  if (/^\d{1,3}([.,]\d{3})+$/.test(t)) t = t.replace(/[.,]/g, ''); else t = t.replace(',', '.');
+  return Math.round(parseFloat(t));
+}
+const xiCell = v => v instanceof Date ? xiDate(v) : String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' ').trim();
+/* baca satu sheet menjadi [{kolom: nilai}] memakai baris pertama sebagai judul kolom */
+function xiObjects(rows){
+  if (!rows.length) return [];
+  const head = rows[0].map(xiKey);
+  return rows.slice(1).filter(r => r.some(c => String(c == null ? '' : c).trim() !== '')).map(r => { const o = {}; head.forEach((h, k) => { if (h) o[h] = r[k] == null ? '' : r[k]; }); return o; });
+}
+function xiKlien(objs){
+  const seen = new Set();
+  return objs.filter(o => !xiIsEx(o.nama_klien)).map(o => {
+    const name = xiCell(o.nama_klien); const errs = [], warns = [];
+    const cat = /retain/i.test(xiCell(o.kategori)) ? 'Retainer' : 'Case per Case';
+    const type = /orang|individu|pribadi/i.test(xiCell(o.jenis_klien)) ? 'Perorangan' : /korpor|badan|pt|cv/i.test(xiCell(o.jenis_klien)) ? 'Korporasi' : (/^(PT|CV|Yayasan|Koperasi|Perum|Bank)\b/i.test(name) ? 'Korporasi' : 'Perorangan');
+    const since = xiDate(o.klien_sejak);
+    const r = {name, engagement:cat, type, industry:xiCell(o.industri), pic:xiCell(o.pic_klien), email:xiCell(o.email_klien), since:since && since !== 'x' ? since : TODAY, errs, warns};
+    if (!name) errs.push('Nama klien kosong.');
+    else if (seen.has(name.toLowerCase())) errs.push('Nama klien tercantum dua kali di file.');
+    else if (S.clients.some(c => c.name.trim().toLowerCase() === name.toLowerCase())) { r.skip = true; warns.push('Sudah ada di sistem, dilewati.'); }
+    seen.add(name.toLowerCase());
+    if (since === 'x' || (since && !legValid(since))) errs.push('klien_sejak bukan tanggal yang valid.');
+    if (cat === 'Retainer') {
+      const st = xiDate(o.kontrak_mulai), en = xiDate(o.kontrak_berakhir), fee = xiAmount(o.fee_retainer);
+      const termin = /termin/i.test(xiCell(o.skema_pembayaran));
+      if (!legValid(st) || !legValid(en)) errs.push('Retainer: isi kontrak_mulai dan kontrak_berakhir (format tanggal).');
+      else if (en <= st) errs.push('Retainer: kontrak_berakhir harus setelah kontrak_mulai.');
+      if (!(fee > 0)) errs.push('Retainer: isi fee_retainer (lebih dari 0).');
+      r.retainer = {fee, pay:termin ? 'Termin' : 'Bulanan', terms:termin && fee > 0 ? [{id:uid('rt'), name:'Nilai kontrak', amount:fee, date:legValid(st) ? st : ''}] : [], start:st, end:en, services:[]};
+      warns.push('Dicatat tanpa kuota jasa hukum; kuota bisa diatur di menu Klien.');
+    }
+    return r;
+  });
+}
+function xiTagihan(objs){
+  const seen = new Set(); const fileMatters = (XI.perkara || []).filter(g => !g.errs.length);
+  return objs.filter(o => !xiIsEx(o.klien) && !xiIsEx(o.nomor_invoice)).map(o => {
+    const errs = [], warns = [];
+    const no = xiCell(o.nomor_invoice), cname = xiCell(o.klien), mt = xiCell(o.judul_perkara);
+    const issued = xiDate(o.tanggal_issue); let due = xiDate(o.jatuh_tempo); let paid = xiDate(o.tanggal_dibayar);
+    const amt = xiAmount(o.jumlah); const stTxt = xiCell(o.status).toLowerCase();
+    const status = /belum|terkirim|tertunggak|piutang|outstanding/.test(stTxt) ? 'Terkirim' : (/lunas|dibayar|paid/.test(stTxt) || paid) ? 'Lunas' : 'Terkirim';
+    const bTxt = xiCell(o.dasar_tagihan).toLowerCase();
+    const basis = /success/.test(bTxt) ? 'Success fee' : /termin/.test(bTxt) && /retain/.test(bTxt) ? 'Retainer termin' : /retain/.test(bTxt) ? 'Retainer bulanan' : /lain|biaya/.test(bTxt) ? 'Biaya lain-lain' : 'Fee perkara';
+    if (!cname) errs.push('Kolom klien kosong.');
+    if (no) { const k = no.toLowerCase(); if (seen.has(k)) errs.push('Nomor invoice tercantum dua kali di file.'); else if (S.invoices.some(i => (i.no || '').toLowerCase() === k)) errs.push('Nomor invoice sudah ada di sistem.'); seen.add(k); }
+    if (!legValid(issued)) errs.push('Isi tanggal_issue (format tanggal).'); else if (issued > TODAY) errs.push('tanggal_issue setelah hari ini.');
+    if (due === 'x') errs.push('jatuh_tempo bukan tanggal yang valid.'); else if (!due && legValid(issued)) due = addDays(issued, 30);
+    if (legValid(issued) && legValid(due) && due < issued) errs.push('jatuh_tempo sebelum tanggal_issue.');
+    if (!(amt > 0)) errs.push('Isi jumlah (lebih dari 0).');
+    if (status === 'Lunas') { if (!paid) { paid = legValid(issued) ? issued : ''; warns.push('tanggal_dibayar kosong; dipakai tanggal issue.'); }
+      if (paid === 'x' || (paid && !legValid(paid))) errs.push('tanggal_dibayar bukan tanggal yang valid.');
+      else if (paid && paid > TODAY) errs.push('tanggal_dibayar setelah hari ini.');
+      else if (paid && legValid(issued) && paid < issued) errs.push('tanggal_dibayar sebelum tanggal_issue.'); } else paid = '';
+    const cKnown = S.clients.some(c => c.name.trim().toLowerCase() === cname.toLowerCase()) || XI.klien.some(k => !k.errs.length && k.name.toLowerCase() === cname.toLowerCase()) || fileMatters.some(g => g.client.trim().toLowerCase() === cname.toLowerCase());
+    if (cname && !cKnown) warns.push('Klien belum ada; dibuat sebagai klien Case per Case.');
+    if (mt) { const mk = S.matters.some(m => m.title.trim().toLowerCase() === mt.toLowerCase() && client(m.clientId)?.name.trim().toLowerCase() === cname.toLowerCase()) || fileMatters.some(g => g.title.trim().toLowerCase() === mt.toLowerCase() && g.client.trim().toLowerCase() === cname.toLowerCase());
+      if (!mk) warns.push('Perkara tidak ditemukan; tagihan dicatat tanpa perkara.'); }
+    return {no, client:cname, matter:mt, basis, issued, due, amount:amt, status, paid, note:xiCell(o.keterangan), errs, warns};
+  });
+}
+async function xiLoadFile(file){
+  if (file.size > 8 * 1024 * 1024) { toast('File terlalu besar (maksimal 8 MB).'); return; }
+  let X; try { X = await loadXlsx(); } catch (e) { toast('Pembaca Excel gagal dimuat. Periksa koneksi internet lalu coba lagi.'); return; }
+  let wb; try { wb = X.read(await file.arrayBuffer(), {type:'array', cellDates:true}); } catch (e) { toast('File tidak bisa dibaca. Simpan sebagai .xlsx atau .csv lalu coba lagi.'); return; }
+  const sheets = {};
+  wb.SheetNames.forEach(n => { const rows = X.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:''}); if (!rows.length) return;
+    const head = rows[0].map(xiKey); const nm = n.trim().toLowerCase();
+    const kind = head.includes('nomor_invoice') || (head.includes('jumlah') && head.includes('tanggal_issue')) || /tagihan|invoice/.test(nm) ? 'tagihan'
+      : head.includes('judul_perkara') || /perkara/.test(nm) ? 'perkara' : head.includes('nama_klien') || /klien/.test(nm) ? 'klien' : '';
+    if (kind && !sheets[kind]) sheets[kind] = rows; });
+  XI.name = file.name; XI.loaded = true;
+  XI.klien = sheets.klien ? xiKlien(xiObjects(sheets.klien)) : [];
+  XI.perkara = []; XI.perkaraErr = ''; XI.perkaraSrc = '';
+  if (sheets.perkara) { const rows = sheets.perkara.filter((r, k) => k === 0 || !xiIsEx(r[0]));
+    const tsv = rows.map(r => r.map(xiCell).join('\t')).join('\n'); const res = legBuild(tsv); XI.perkaraSrc = tsv;
+    if (res.err) { if (rows.length > 1) XI.perkaraErr = res.err; } else { XI.perkara = res.groups; XI.perkara.forEach(g => { if (XI.klien.some(k => !k.errs.length && k.name.toLowerCase() === String(g.client || '').trim().toLowerCase())) g.newClient = false; }); } }
+  XI.tagihan = sheets.tagihan ? xiTagihan(xiObjects(sheets.tagihan)) : [];
+  if (!XI.klien.length && !XI.perkara.length && !XI.tagihan.length) toast(XI.perkaraErr || 'Tidak ada data yang terbaca. Pastikan memakai template (sheet Klien, Perkara, Tagihan).');
+  xiOpen();
+}
+function xiSection(title, list, head, row){
+  if (!list.length) return '';
+  const ok = list.filter(x => !x.errs.length && !x.skip).length, bad = list.filter(x => x.errs.length).length, skip = list.filter(x => x.skip).length;
+  return `<div class="section-t" style="margin-top:14px">${title} <span class="sub" style="font-weight:500">· ${ok} siap diimpor${bad ? `, <b class="t-bad">${bad} perlu diperbaiki</b>` : ''}${skip ? `, ${skip} dilewati` : ''}</span></div>
+  <div class="tbl-wrap" style="max-height:260px;overflow:auto"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}<th>Catatan</th></tr></thead><tbody>
+  ${list.map(x => `<tr>${row(x)}<td style="min-width:200px">${x.errs.length ? `<div class="t-bad">${x.errs.map(esc).join('<br>')}</div>` : x.skip ? '<span class="sub">Dilewati</span>' : '<span class="t-ok">Siap</span>'}${x.warns.length ? `<div class="sub">${x.warns.map(esc).join('<br>')}</div>` : ''}</td></tr>`).join('')}
+  </tbody></table></div>`;
+}
+function xiBody(){
+  const nK = XI.klien.filter(x => !x.errs.length && !x.skip).length, nP = XI.perkara.filter(g => !g.errs.length).length, nT = XI.tagihan.filter(x => !x.errs.length).length;
+  const total = nK + nP + nT;
+  return `<div class="form">
+    <div class="callout">${ic('info')}<div>Pindahkan data lama dari Excel ke Lawyer Desk sekaligus: <b>klien</b>, <b>perkara terdahulu</b> beserta riwayat penanganannya, dan <b>tagihan terdahulu</b> (sudah dibayar maupun belum). Unduh template, isi sheet yang diperlukan saja (sheet lain boleh dibiarkan kosong), lalu pilih file-nya. Baris contoh yang diawali "(Contoh)" otomatis diabaikan.</div></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${btn(ic('download') + 'Unduh template Excel', 'xiTemplate')}<label class="btn sm primary" for="xi-file">${ic('upload')}Pilih file Excel</label><input type="file" id="xi-file" accept=".xlsx,.xls,.csv" hidden>${XI.name ? `<span class="sub">${esc(XI.name)}</span>` : ''}</div>
+    <details class="sub"><summary>Keterangan kolom</summary><div style="line-height:1.7;margin-top:6px">
+      <b>Sheet Klien</b>: nama_klien (wajib), kategori (Retainer / Case per Case), jenis_klien (Korporasi / Perorangan), industri, pic_klien, email_klien, klien_sejak. Untuk retainer: skema_pembayaran (Per bulan / Per termin), fee_retainer (per bulan, atau nilai kontrak bila termin), kontrak_mulai, kontrak_berakhir. Klien yang sudah ada di sistem dilewati.<br>
+      <b>Sheet Perkara</b>: sama dengan template Perkara terdahulu (judul_perkara, klien, bidang, nomor_perkara, pihak_lawan, mulai_ditangani, status_perkara, pic_utama, pic_pendamping, tanggal, tahap, uraian, langkah_selanjutnya, target_langkah). Satu baris = satu riwayat; baris dengan judul dan klien yang sama digabung.<br>
+      <b>Sheet Tagihan</b>: nomor_invoice (opsional), klien (wajib), judul_perkara (opsional), dasar_tagihan (Fee perkara / Retainer bulanan / Retainer termin / Success fee / Biaya lain-lain), tanggal_issue (wajib), jatuh_tempo (kosong = issue + 30 hari), jumlah (wajib), status (Sudah dibayar / Belum dibayar), tanggal_dibayar, keterangan.<br>
+      Tanggal boleh berformat tanggal Excel, 2025-03-10, atau 10/03/2025. Jumlah boleh ditulis 15000000 atau Rp 15.000.000.</div></details>
+    ${XI.perkaraErr ? `<div class="callout t-bad">${ic('info')}<div>Sheet Perkara: ${esc(XI.perkaraErr)}</div></div>` : ''}
+    ${xiSection('Klien', XI.klien, ['Klien','Kategori','Kontrak / fee'], x => `<td style="min-width:180px"><div class="strong">${esc(x.name || '-')}</div><div class="sub">${esc(x.type)}${x.industry ? ' · ' + esc(x.industry) : ''}</div></td><td>${pill(x.engagement)}</td><td class="num">${x.retainer ? `${legValid(x.retainer.start) ? fDate(x.retainer.start) : '?'} s.d. ${legValid(x.retainer.end) ? fDate(x.retainer.end) : '?'}<div class="sub">${x.retainer.fee > 0 ? rp(x.retainer.fee) : '-'} ${x.retainer.pay === 'Termin' ? 'nilai kontrak' : 'per bulan'}</div>` : '<span class="sub">-</span>'}</td>`)}
+    ${XI.perkara.length ? `<div class="section-t" style="margin-top:14px">Perkara terdahulu</div>${legPreviewOf(XI.perkara)}${nP ? picModeField('xiPic') : ''}` : ''}
+    ${xiSection('Tagihan terdahulu', XI.tagihan, ['No. invoice','Klien / perkara','Issue / jatuh tempo','Jumlah','Status'], x => `<td class="mono" style="white-space:nowrap">${esc(x.no || 'Tanpa nomor')}</td><td style="min-width:180px"><div class="strong">${esc(x.client || '-')}</div><div class="sub">${esc(x.matter ? x.matter + ' · ' : '')}${esc(x.basis)}</div></td><td class="num" style="white-space:nowrap">${legValid(x.issued) ? fDate(x.issued) : '-'}<div class="sub">${legValid(x.due) ? fDate(x.due) : '-'}</div></td><td class="right num strong" style="white-space:nowrap">${x.amount > 0 ? rp(x.amount) : '-'}</td><td>${pill(x.status === 'Lunas' ? 'Lunas' : 'Terkirim').replace('>Terkirim<', '>Belum dibayar<')}${x.paid ? `<div class="sub">Dibayar ${fDate(x.paid)}</div>` : ''}</td>`)}
+    <div class="form-foot"><button type="button" class="btn" data-act="closeModal">Batal</button><button type="button" class="btn primary" data-act="xiImport" ${total ? '' : 'disabled'}>${total ? `Impor ${[nK && nK + ' klien', nP && nP + ' perkara', nT && nT + ' tagihan'].filter(Boolean).join(', ')}` : 'Impor'}</button></div>
+  </div>`;
+}
+function xiOpen(){ openModal('Impor data terdahulu dari Excel', xiBody(), true); }
+document.addEventListener('change', e => { const el = e.target; if (el.id === 'xi-file' && el.files && el.files[0]) xiLoadFile(el.files[0]); });
+function xiFindClient(name){ return S.clients.find(c => c.name.trim().toLowerCase() === String(name || '').trim().toLowerCase()); }
+function xiRun(){
+  const kOk = XI.klien.filter(x => !x.errs.length && !x.skip), pOk = XI.perkara.filter(g => !g.errs.length), tOk = XI.tagihan.filter(x => !x.errs.length);
+  if (!kOk.length && !pOk.length && !tOk.length) return;
+  const mode = (document.querySelector('input[name=xiPic]:checked') || {}).value === 'propose' ? 'propose' : 'direct';
+  let autoC = 0;
+  kOk.forEach(x => { if (xiFindClient(x.name)) return; S.clients.push({id:uid('c'), since:x.since, name:x.name, type:x.type, industry:x.industry, pic:x.pic, email:x.email, engagement:x.engagement, retainer:x.retainer || null, imported:true}); });
+  pOk.forEach(g => { const ex = xiFindClient(g.client); if (ex) { g.newClient = false; g.clientId = ex.id; } legCreate(g, mode); });
+  tOk.forEach(x => {
+    let c = xiFindClient(x.client);
+    if (!c) { c = {id:uid('c'), since:x.issued, name:x.client, type:/^(PT|CV|Yayasan|Koperasi|Perum|Bank)\b/i.test(x.client) ? 'Korporasi' : 'Perorangan', industry:'', pic:'', email:'', engagement:'Case per Case', retainer:null, imported:true}; S.clients.push(c); autoC++; }
+    const m = x.matter ? S.matters.find(m => m.clientId === c.id && m.title.trim().toLowerCase() === x.matter.toLowerCase()) : null;
+    S.invoices.push({id:uid('i'), no:x.no, clientId:c.id, matterId:m ? m.id : '', basis:x.basis, termId:'', issued:x.issued, due:x.due, amount:x.amount, status:x.status, ...(x.paid ? {paidOn:x.paid} : {}), legacy:true, note:x.note, by:me.id});
+  });
+  const parts = [kOk.length && kOk.length + ' klien', pOk.length && pOk.length + ' perkara', tOk.length && tOk.length + ' tagihan'].filter(Boolean).join(', ');
+  logAct(`mengimpor data terdahulu dari Excel: ${parts}`, {view:'dashboard', kind:'update'});
+  XI.klien = []; XI.perkara = []; XI.tagihan = []; XI.name = ''; XI.perkaraErr = '';
+  done(`Berhasil diimpor: ${parts}${autoC ? ` (${autoC} klien baru dari sheet Tagihan)` : ''}${mode === 'propose' && pOk.length ? '. Usulan PIC menunggu persetujuan Managing Partner' : ''}.`);
+}
+async function xiTemplate(){
+  let X; try { X = await loadXlsx(); } catch (e) { toast('Pembuat file Excel gagal dimuat. Periksa koneksi internet lalu coba lagi.'); return; }
+  const ex = picPeople(); const a = ex[0] ? ex[0].username : 'yudha', b2 = ex[1] ? ex[1].username : '';
+  const wb = X.utils.book_new();
+  const add = (name, rows, widths) => { const ws = X.utils.aoa_to_sheet(rows); ws['!cols'] = widths.map(w => ({wch:w})); X.utils.book_append_sheet(wb, ws, name); };
+  add('Petunjuk', [['Template impor data terdahulu - BHP Lawyer Desk'], [''],
+    ['1. Isi sheet yang diperlukan saja: Klien, Perkara, dan/atau Tagihan. Sheet yang tidak dipakai biarkan hanya berisi judul kolom.'],
+    ['2. Jangan mengubah atau menghapus baris judul kolom (baris pertama di setiap sheet).'],
+    ['3. Baris contoh diawali "(Contoh)" dan otomatis diabaikan saat impor. Hapus atau timpa dengan data Anda.'],
+    ['4. Tanggal boleh diketik sebagai tanggal Excel, 2025-03-10, atau 10/03/2025. Jumlah boleh 15000000 atau Rp 15.000.000.'],
+    ['5. Klien yang disebut di sheet Perkara atau Tagihan tetapi belum ada akan dibuat otomatis sebagai klien Case per Case.'],
+    ['6. Kolom pic_utama dan pic_pendamping diisi nama pengguna Lawyer Desk, misalnya: ' + picPeople().map(u => u.username).join(', ') + '. Pendamping lebih dari satu dipisah koma.'],
+    ['7. Status tagihan: "Sudah dibayar" (isi tanggal_dibayar) atau "Belum dibayar".'],
+    ['8. Simpan file (.xlsx), lalu pilih di menu Impor data terdahulu. Sistem menampilkan pratinjau sebelum data disimpan.']], [120]);
+  add('Klien', [XI_KLIEN,
+    ['(Contoh) PT Contoh Sejahtera','Retainer','Korporasi','Manufaktur','Budi Santoso (Legal)','legal@contoh.co.id','2024-01-15','Per bulan',25000000,'2025-01-01','2026-12-31'],
+    ['(Contoh) Ibu Contoh Lestari','Case per Case','Perorangan','','Ibu Contoh Lestari','','2025-05-02','','','','']], [34,16,14,16,24,24,13,17,14,14,16]);
+  add('Perkara', [LEG_COLS,
+    ['(Contoh) Gugatan Wanprestasi PT Contoh','PT Contoh Sejahtera','Litigasi','88/Pdt.G/2025/PN Jkt.Pst','PT Lawan Abadi','2025-03-10','Aktif',a,b2,'2025-03-10','Konsultasi awal','Klien menyerahkan dokumen kontrak dan bukti tagihan','',''],
+    ['(Contoh) Gugatan Wanprestasi PT Contoh','PT Contoh Sejahtera','','','','','','','','2025-06-18','Pembuktian','Sidang pembuktian surat, bukti P-1 s.d. P-12 diajukan','Sidang saksi','2026-12-20']], [36,26,12,24,18,15,14,12,14,12,16,44,22,14]);
+  add('Tagihan', [XI_TAGIHAN,
+    ['(Contoh) INV/BHP/2025/03/0012','PT Contoh Sejahtera','Gugatan Wanprestasi PT Contoh','Fee perkara','2025-03-15','2025-04-14',75000000,'Sudah dibayar','2025-04-02','Transfer BCA'],
+    ['(Contoh) INV/BHP/2025/11/0031','PT Contoh Sejahtera','','Retainer bulanan','2025-11-01','2025-11-30',25000000,'Belum dibayar','','']], [30,26,30,17,13,13,14,15,15,24]);
+  const out = X.write(wb, {bookType:'xlsx', type:'array'});
+  saveFile(fileName(TODAY, 'Internal', 'Template Impor Data Terdahulu', 'xlsx'), new Blob([out], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+}
 
 /* ---- Notifikasi: tenggat, tugas baru, dan semua pembaruan ---- */
 const canSee = (u, view) => { const n = NAV.find(x => x[0] === view); return !n || canUse(u, view); };
@@ -3024,7 +3202,7 @@ VIEWS.clients = () => {
     ${kpi('Kontrak retainer berakhir ≤ 60 hari', `<span class="${exp.length ? 't-bad' : ''}">${exp.length}</span>`, exp.length ? exp.map(c => esc(c.name) + ' (' + fShort(c.retainer.end) + ')').join(', ') : 'Tidak ada yang segera berakhir')}
     ${kpi('Melewati kuota layanan bulan ini', `<span class="${over.length ? 't-bad' : ''}">${over.length}</span>`, over.length ? over.map(c => esc(c.name)).join(', ') : 'Semua klien retainer masih dalam kuota')}
   </div>
-  <div class="toolbar">${seg('cFilter', ['Semua','Retainer','Case per Case'], counts)}<span class="grow"></span>${me.role === 'ma' ? `<button class="btn primary" data-act="newClient">${ic('plus')}Klien baru</button>` : ''}</div>
+  <div class="toolbar">${seg('cFilter', ['Semua','Retainer','Case per Case'], counts)}<span class="grow"></span>${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn primary" data-act="newClient">${ic('plus')}Klien baru</button>` : ''}</div>
   <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Klien</th><th>Kategori &amp; pembayaran</th><th class="right">Fee retainer</th><th style="min-width:200px">Kuota jasa hukum bulan ini</th><th>Kontrak s.d.</th><th class="right">Perkara aktif</th><th class="right">Piutang</th>${me.role === 'ma' ? '<th></th>' : ''}</tr></thead><tbody>
   ${list.map(c => { const act = S.matters.filter(m => m.clientId === c.id && m.status === 'Aktif').length; const ar = sum(S.invoices.filter(i => i.clientId === c.id && i.status === 'Terkirim'), i => i.amount); const od = S.invoices.some(i => i.clientId === c.id && effInv(i) === 'Jatuh Tempo'); const R = c.engagement === 'Retainer';
     return `<tr class="click" data-act="openClient" data-id="${c.id}"><td style="min-width:210px"><div class="strong">${esc(c.name)}</div><div class="sub">${c.type} · ${esc(c.industry)} · PIC ${esc(c.pic)}</div></td><td><div class="pay-mk">${pill(c.engagement)}${payPill(payMark(c))}${R ? payPill(retMonthMark(c)) : ''}</div></td><td class="right num">${R ? (payTerm(c.retainer) ? `${rpS(c.retainer.fee)}<div class="sub">per kontrak, termin</div>` : `${rp(c.retainer.fee)}<div class="sub">per bulan</div>`) : '<span class="sub">-</span>'}</td><td>${retCell(c)}</td><td class="num ${R && daysFrom(c.retainer.end) <= 60 ? 't-bad' : ''}">${R ? fDate(c.retainer.end) : '<span class="sub">Per perkara</span>'}</td><td class="right num">${act}</td><td class="right num ${od ? 't-bad' : ''}">${ar ? rp(ar) : '-'}</td>${me.role === 'ma' ? `<td class="right"><button class="icon-btn" data-act="askDelClient" data-id="${c.id}" aria-label="Hapus" title="Hapus" style="color:var(--bad)">${ic('trash')}</button></td>` : ''}</tr>`; }).join('') || emptyRow(me.role === 'ma' ? 8 : 7, 'Tidak ada klien di kategori ini.')}
@@ -3067,7 +3245,7 @@ VIEWS.billing = () => {
     ${kpi('Lewat jatuh tempo', `<span class="${od.length ? 't-bad' : ''}">${rpS(sum(od, i => i.amount))}</span>`, `${od.length} tagihan perlu ditindaklanjuti`)}
     ${kpi('Menunggu persetujuan MP', rpS(sum(aw, i => i.amount)), `${aw.length} tagihan`)}
   </div>
-  <div class="toolbar">${seg('invFilter', st, counts)}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${me.role === 'ma' ? `<button class="btn" data-act="legacyInv">${ic('clock')}Tagihan terdahulu</button><button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
+  <div class="toolbar">${seg('invFilter', st, counts)}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn" data-act="legacyInv">${ic('clock')}Tagihan terdahulu</button><button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
   <section class="panel">${invoiceTable(list)}</section>`;
 };
 
@@ -5019,6 +5197,9 @@ const ACTS = {
   addSvc(){ const box = document.getElementById('svc-rows'); box.insertAdjacentHTML('beforeend', svcRow()); box.lastElementChild.querySelector('input').focus(); },
   rmSvc(d, el){ el.closest('.svc-row').remove(); },
   legacyInv(){ legacyInvForm(); },
+  xiOpen(){ xiOpen(); },
+  xiTemplate(){ xiTemplate(); },
+  xiImport(){ xiRun(); },
   payMark(d){ payForm(d); },
   invDel(d){ const i = S.invoices.find(x => x.id === d.id); const c = client(i.clientId);
     const real = !i.legacy && ['Terkirim','Lunas'].includes(i.status);
