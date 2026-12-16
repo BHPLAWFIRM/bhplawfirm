@@ -225,6 +225,7 @@ body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset
 .panel-b{padding:14px 18px}
 .panel-b.flush{padding:0}
 .toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.sort-sel{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);white-space:nowrap}.sort-sel select{width:auto;max-width:210px;padding:6px 28px 6px 10px;font-size:13px}@media (max-width:640px){.sort-sel{flex:1 1 100%}.sort-sel select{flex:1;max-width:none}}
 .toolbar .grow{flex:1}
 .empty{padding:28px 18px;text-align:center;color:var(--muted);font-size:13px}
 
@@ -1213,6 +1214,24 @@ const panel = (title, body, action = '', flush = true) => `<section class="panel
 const empty = t => `<div class="empty">${t}</div>`;
 const emptyRow = (n, t) => `<tr class="empty-r"><td colspan="${n}">${empty(t)}</td></tr>`;
 const btn = (label, act, data = {}, cls = '') => `<button class="btn sm ${cls}" data-act="${act}" ${Object.entries(data).map(([k,v]) => `data-${k}="${esc(v)}"`).join(' ')}>${label}</button>`;
+/* ---- Urutan daftar ---- */
+const SORT_KEYS = ['mSort','tSort','cSort','invSort','propSort','taskSort','qSort'];
+const SORT_SAVED = (() => { try { return JSON.parse(localStorage.getItem('bhp-sort') || '{}') || {}; } catch (e) { return {}; } })();
+function sortSel(key, dateLabel, defLabel){
+  const opts = [['def', defLabel || 'Urutan bawaan'], ['az','Abjad A–Z'], ['za','Abjad Z–A'], ['new', dateLabel + ' terbaru'], ['old', dateLabel + ' terlama']];
+  const v = ui[key] || 'def';
+  return `<label class="sort-sel" title="Urutkan daftar"><span>Urutkan</span><select id="sort-${key}" data-filter="${key}" aria-label="Urutkan daftar">${opts.map(([k, l]) => `<option value="${k}" ${v === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>`;
+}
+const sortCmp = (a, b) => String(a || '').localeCompare(String(b || ''), 'id', {sensitivity:'base', numeric:true});
+function applySort(list, key, name, date){
+  const v = ui[key] || 'def'; if (v === 'def') return list;
+  const l = list.slice(), byName = (a, b) => sortCmp(name(a), name(b));
+  if (v === 'az') return l.sort(byName);
+  if (v === 'za') return l.sort((a, b) => byName(b, a));
+  if (v === 'new') return l.sort((a, b) => (date(b) || '').localeCompare(date(a) || '') || byName(a, b));
+  return l.sort((a, b) => (date(a) || '9999').localeCompare(date(b) || '9999') || byName(a, b));
+}
+const clientStart = c => S.matters.filter(m => m.clientId === c.id && m.opened).map(m => m.opened).sort()[0] || c.since || c.retainer?.start || '';
 function seg(key, opts, counts){
   return `<div class="seg" role="tablist">${opts.map(o => { const [v,l] = Array.isArray(o) ? o : [o,o]; return `<button class="${ui[key] === v ? 'on' : ''}" data-act="set" data-k="${key}" data-val="${esc(v)}" role="tab" aria-selected="${ui[key] === v}">${esc(l)}${counts && counts[v] != null ? `<span class="c">${counts[v]}</span>` : ''}</button>`; }).join('')}</div>`;
 }
@@ -1248,7 +1267,8 @@ function hbars(rows, fmt){
 }
 
 /* ============ UI state ============ */
-const ui = {view:'dashboard', mFilter:'Aktif', mQuery:'', taskWho:'all', dTab:'mine', dDate:NEXT_WD, invFilter:'Semua', setPw:false, taskStatus:'Terbuka', taskQ:'', navMore:false, dashMore:false, propSel:[], propFilter:'Semua', propQ:'', chatCh:'umum', chatOpen:false, chatDraft:'', chatUrl:'', chatLink:false, wk:weekStart, bTab:'inv', tFilter:'Semua', tStatus:'Berjalan', tQuery:'', qMonth:TODAY.slice(0,7), qClient:'all', invCat:'Semua', cFilter:'Semua', docMatter:'all', calMonth:null, calSel:TODAY, navOpen:false, loginErr:'', loginUser:''};
+const ui = {mSort:'def', tSort:'def', cSort:'def', invSort:'def', propSort:'def', taskSort:'def', qSort:'def', view:'dashboard', mFilter:'Aktif', mQuery:'', taskWho:'all', dTab:'mine', dDate:NEXT_WD, invFilter:'Semua', setPw:false, taskStatus:'Terbuka', taskQ:'', navMore:false, dashMore:false, propSel:[], propFilter:'Semua', propQ:'', chatCh:'umum', chatOpen:false, chatDraft:'', chatUrl:'', chatLink:false, wk:weekStart, bTab:'inv', tFilter:'Semua', tStatus:'Berjalan', tQuery:'', qMonth:TODAY.slice(0,7), qClient:'all', invCat:'Semua', cFilter:'Semua', docMatter:'all', calMonth:null, calSel:TODAY, navOpen:false, loginErr:'', loginUser:''};
+SORT_KEYS.forEach(k => { if (SORT_SAVED[k]) ui[k] = SORT_SAVED[k]; });
 
 const PAGE_DESC = {
   dashboard:'Ringkasan pekerjaan dan hal yang perlu perhatian hari ini',
@@ -1601,8 +1621,9 @@ VIEWS.matters = () => {
   if (ui.mFilter !== 'Semua') list = list.filter(m => m.status === ui.mFilter);
   const q = ui.mQuery.trim().toLowerCase();
   if (q) list = list.filter(m => [m.code, m.title, client(m.clientId).name, m.caseNo, m.area].join(' ').toLowerCase().includes(q));
+  list = applySort(list, 'mSort', m => m.title, m => m.opened);
   return `<div class="toolbar">${seg('mFilter', ['Semua','Aktif','On Hold','Selesai'], counts)}
-    <div class="search">${ic('search')}<input id="q-matters" data-filter="mQuery" placeholder="Cari judul perkara, klien, nomor perkara" value="${esc(ui.mQuery)}" aria-label="Cari perkara"></div>
+    <div class="search">${ic('search')}<input id="q-matters" data-filter="mQuery" placeholder="Cari judul perkara, klien, nomor perkara" value="${esc(ui.mQuery)}" aria-label="Cari perkara"></div>${sortSel('mSort', 'Tanggal perkara dimulai')}
     <span class="grow"></span>${me.role !== 'mp' ? `<button class="btn" data-act="legacyMatter">${ic('upload')}Perkara terdahulu</button><button class="btn primary" data-act="newMatter">${ic('plus')}Perkara baru</button>` : ''}</div>
   <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Perkara</th><th>Klien</th><th>Bidang</th><th>PIC</th><th>Agenda berikut</th><th>Status</th>${me.role === 'ma' ? '<th></th>' : ''}</tr></thead><tbody>
   ${list.map(m => `<tr class="click" data-act="openMatter" data-id="${m.id}"><td style="min-width:240px"><div class="strong">${esc(m.title)}</div>${m.caseNo ? `<div class="sub mono">${esc(m.caseNo)}</div>` : ''}${m.legacy ? `<div class="sub">Perkara terdahulu · mulai ${fDate(m.opened)}</div>` : ''}</td><td style="min-width:160px">${esc(client(m.clientId).name)}<div class="sub">${esc(client(m.clientId).engagement || '')}</div></td><td>${m.area}</td><td>${avStack([m.picMain, ...(m.picSupport || [])].filter(Boolean))}</td><td>${nextAgenda(m.id)}</td><td>${pill(m.status)}</td>${me.role === 'ma' ? `<td class="right"><button class="icon-btn" data-act="askDelMatter" data-id="${m.id}" aria-label="Hapus" title="Hapus" style="color:var(--bad)">${ic('trash')}</button></td>` : ''}</tr>`).join('') || emptyRow(me.role === 'ma' ? 7 : 6, 'Tidak ada perkara yang cocok dengan filter.')}
@@ -1621,11 +1642,14 @@ function trackList(){
   else if (ui.tStatus === 'Selesai') list = list.filter(m => m.status === 'Selesai');
   const q = ui.tQuery.trim().toLowerCase();
   if (q) list = list.filter(m => [m.code, m.title, client(m.clientId).name, user(m.picMain)?.short].join(' ').toLowerCase().includes(q));
-  return list.slice().sort((a,b) => { const la = latest(a), lb = latest(b); return (la?.nextDate || '9999').localeCompare(lb?.nextDate || '9999'); });
+  list = list.slice().sort((a,b) => { const la = latest(a), lb = latest(b); return (la?.nextDate || '9999').localeCompare(lb?.nextDate || '9999'); });
+  return applySort(list, 'tSort', m => m.title, m => m.opened);
 }
 const personLine = id => id ? `<span class="person">${av(id)}<span style="font-size:13px">${esc(user(id)?.short || '-')}</span></span>` : '<div class="sub" style="margin-top:5px">Belum ditetapkan</div>';
 const pendingPic = mid => S.picProposals.find(q => q.matterId === mid && q.status === 'Menunggu Persetujuan');
 const names = ids => (ids || []).map(id => user(id)?.short).filter(Boolean).join(', ') || '-';
+/* PIC untuk laporan PDF: label biasa, nama tebal */
+const picLines = m => `PIC Utama: ${m.picMain ? '**' + (user(m.picMain)?.short || '-') + '**' : '-'}\nPIC Pendamping: ${(m.picSupport || []).filter(id => user(id)).length ? (m.picSupport || []).filter(id => user(id)).map(id => '**' + user(id).short + '**').join(', ') : '-'}`;
 function trackCard(m, idx){
   const c = client(m.clientId); const l = latest(m); const age = l ? -daysFrom(l.date) : null; const open = m.status !== 'Selesai'; const hold = HOLD(m);
   const late = open && l && l.nextDate && daysFrom(l.nextDate) < 0;
@@ -1664,7 +1688,7 @@ VIEWS.tracking = () => {
     ${kpi('Belum diperbarui > 14 hari', `<span class="${stale ? 't-bad' : ''}">${stale}</span>`, 'Perlu catatan penanganan baru')}
   </div>
   <div class="toolbar">${seg('tFilter', ['Semua','Retainer','Case per Case'], counts)}${seg('tStatus', ['Berjalan','On Hold','Selesai','Semua'])}
-    <div class="search">${ic('search')}<input id="q-track" data-filter="tQuery" placeholder="Cari perkara, klien, PIC" value="${esc(ui.tQuery)}" aria-label="Cari perkara"></div>
+    <div class="search">${ic('search')}<input id="q-track" data-filter="tQuery" placeholder="Cari perkara, klien, PIC" value="${esc(ui.tQuery)}" aria-label="Cari perkara"></div>${sortSel('tSort', 'Tanggal perkara dimulai', 'Target langkah terdekat')}
     <span class="grow"></span><button class="btn" data-act="reportAll">${ic('download')}Unduh laporan ringkas (${list.length})</button></div>
   ${list.length ? `<div class="track-list">${list.map((m, i) => trackCard(m, i)).join('')}</div>` : `<section class="panel">${empty('Tidak ada perkara yang cocok dengan filter.')}</section>`}`;
 };
@@ -1795,7 +1819,7 @@ function quotaRows(c, ym){
 }
 VIEWS.retainer = () => {
   const ym = ui.qMonth; const rets = S.clients.filter(c => c.engagement === 'Retainer');
-  const shown = ui.qClient === 'all' ? rets : rets.filter(c => c.id === ui.qClient);
+  const shown = applySort(ui.qClient === 'all' ? rets : rets.filter(c => c.id === ui.qClient), 'qSort', c => c.name, c => c.retainer.start);
   const tot = name => { let u = 0, q = 0; rets.forEach(c => svcsAt(c, ym).filter(sv => sv.name === name).forEach(sv => { u += svcUsed(c.id, sv.name, ym); q += sv.quota; })); return {u, q}; };
   const rd = tot('Review & Drafting Dokumen'), lo = tot('Legal Opinion');
   const rows = rets.flatMap(c => svcsAt(c, ym).map(sv => ({c, sv, u:svcUsed(c.id, sv.name, ym)})));
@@ -1804,7 +1828,7 @@ VIEWS.retainer = () => {
   const canLog = me.role !== 'mp';
   return `<div class="toolbar"><button class="icon-btn" data-act="qMove" data-n="-1" aria-label="Bulan sebelumnya">${ic('left')}</button><h2 style="font-size:17px;font-weight:600;min-width:150px;text-align:center">${ymLabel(ym)}</h2><button class="icon-btn" data-act="qMove" data-n="1" aria-label="Bulan berikutnya">${ic('right')}</button>${ym !== CUR_YM ? `<button class="btn sm" data-act="set" data-k="qMonth" data-val="${CUR_YM}">Bulan ini</button>` : ''}
     <div class="field" style="flex-direction:row;align-items:center;gap:8px"><label for="f-qc">Klien</label><select id="f-qc" data-filter="qClient" style="width:auto;max-width:60vw"><option value="all">Semua klien retainer</option>${rets.map(c => `<option value="${c.id}" ${ui.qClient === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
-    <span class="grow"></span>${rets.length ? `<button class="btn" data-act="quotaPdf" data-c="${esc(ui.qClient)}">${ic('download')}Unduh laporan kuota</button>` : ''}${canLog ? `<button class="btn primary" data-act="logUsage">${ic('plus')}Catat pemakaian</button>` : ''}</div>
+    ${ui.qClient === 'all' && rets.length > 1 ? sortSel('qSort', 'Tanggal kontrak dimulai') : ''}<span class="grow"></span>${rets.length ? `<button class="btn" data-act="quotaPdf" data-c="${esc(ui.qClient)}">${ic('download')}Unduh laporan kuota</button>` : ''}${canLog ? `<button class="btn primary" data-act="logUsage">${ic('plus')}Catat pemakaian</button>` : ''}</div>
   <div class="kpis">
     ${kpi('Review & Drafting Dokumen', `${rd.u} <span class="sub" style="font-size:15px">/ ${rd.q}</span>`, progress(rd.q ? rd.u/rd.q : 0, rd.u > rd.q) + '<span>dokumen terpakai, semua klien</span>')}
     ${kpi('Legal Opinion', `${lo.u} <span class="sub" style="font-size:15px">/ ${lo.q}</span>`, progress(lo.q ? lo.u/lo.q : 0, lo.u > lo.q) + '<span>opini terpakai, semua klien</span>')}
@@ -2191,9 +2215,10 @@ VIEWS.tasks = () => {
   let rows = ui.taskStatus === 'Terbuka' ? open : list.filter(t => t.status === ui.taskStatus);
   const q = ui.taskQ.trim().toLowerCase(); if (q) rows = rows.filter(t => (t.title + ' ' + (matter(t.matterId)?.title || '')).toLowerCase().includes(q));
   rows = rows.slice().sort(ui.taskStatus === 'Selesai' ? (a,b) => b.due.localeCompare(a.due) : byDue);
+  rows = applySort(rows, 'taskSort', t => t.title, t => matter(t.matterId)?.opened);
   const who = me.role === 'ma' ? `<select id="f-who" data-filter="taskWho" style="width:auto" aria-label="Penanggung jawab"><option value="all">Semua anggota</option>${S.users.filter(u => u.role !== 'mp' && u.active).map(u => `<option value="${u.id}" ${ui.taskWho === u.id ? 'selected' : ''}>${esc(u.short)}</option>`).join('')}</select>` : '';
   return `<div class="toolbar">${seg('taskStatus', ['Terbuka','Belum Mulai','Dikerjakan','Review','Selesai'], counts)}<span class="grow"></span><button class="btn primary" data-act="newTask">${ic('plus')}Tugas baru</button></div>
-  <div class="toolbar"><div class="search">${ic('search')}<input id="q-task" data-filter="taskQ" placeholder="Cari tugas atau perkara" value="${esc(ui.taskQ)}" aria-label="Cari tugas"></div>${who}${late ? `<span class="pill bad">${late} terlambat</span>` : ''}</div>
+  <div class="toolbar"><div class="search">${ic('search')}<input id="q-task" data-filter="taskQ" placeholder="Cari tugas atau perkara" value="${esc(ui.taskQ)}" aria-label="Cari tugas"></div>${who}${sortSel('taskSort', 'Tanggal perkara dimulai', 'Tenggat terdekat')}${late ? `<span class="pill bad">${late} terlambat</span>` : ''}</div>
   <section class="panel tlist ${me.role === 'associate' ? 'no-who' : ''}">
     <div class="tl-row tl-head" aria-hidden="true"><span>No</span><span>Tugas</span>${me.role === 'associate' ? '' : '<span>Penanggung jawab</span>'}<span>Tenggat</span><span>Prioritas</span><span>Status</span><span></span></div>
     ${rows.map((t, k) => { const m = matter(t.matterId); const done = t.status === 'Selesai'; const lt = !done && daysFrom(t.due) < 0; const na = nextActions(t);
@@ -3099,7 +3124,7 @@ VIEWS.clients = () => {
   const all = S.clients;
   const ret = all.filter(c => c.engagement === 'Retainer'), cpc = all.filter(c => c.engagement !== 'Retainer');
   const counts = {Semua:all.length, Retainer:ret.length, 'Case per Case':cpc.length};
-  const list = ui.cFilter === 'Semua' ? all : all.filter(c => c.engagement === ui.cFilter);
+  const list = applySort(ui.cFilter === 'Semua' ? all : all.filter(c => c.engagement === ui.cFilter), 'cSort', c => c.name, clientStart);
   const exp = ret.filter(c => daysFrom(c.retainer.end) <= 60);
   const over = ret.filter(c => retOver(c));
   return `<div class="kpis">
@@ -3108,7 +3133,7 @@ VIEWS.clients = () => {
     ${kpi('Kontrak retainer berakhir ≤ 60 hari', `<span class="${exp.length ? 't-bad' : ''}">${exp.length}</span>`, exp.length ? exp.map(c => esc(c.name) + ' (' + fShort(c.retainer.end) + ')').join(', ') : 'Tidak ada yang segera berakhir')}
     ${kpi('Melewati kuota layanan bulan ini', `<span class="${over.length ? 't-bad' : ''}">${over.length}</span>`, over.length ? over.map(c => esc(c.name)).join(', ') : 'Semua klien retainer masih dalam kuota')}
   </div>
-  <div class="toolbar">${seg('cFilter', ['Semua','Retainer','Case per Case'], counts)}<span class="grow"></span>${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn primary" data-act="newClient">${ic('plus')}Klien baru</button>` : ''}</div>
+  <div class="toolbar">${seg('cFilter', ['Semua','Retainer','Case per Case'], counts)}${sortSel('cSort', 'Tanggal perkara dimulai')}<span class="grow"></span>${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn primary" data-act="newClient">${ic('plus')}Klien baru</button>` : ''}</div>
   <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Klien</th><th>Kategori &amp; pembayaran</th><th class="right">Fee retainer</th><th style="min-width:200px">Kuota jasa hukum bulan ini</th><th>Kontrak s.d.</th><th class="right">Perkara aktif</th><th class="right">Piutang</th>${me.role === 'ma' ? '<th></th>' : ''}</tr></thead><tbody>
   ${list.map(c => { const act = S.matters.filter(m => m.clientId === c.id && m.status === 'Aktif').length; const ar = sum(S.invoices.filter(i => i.clientId === c.id && i.status === 'Terkirim'), i => i.amount); const od = S.invoices.some(i => i.clientId === c.id && effInv(i) === 'Jatuh Tempo'); const R = c.engagement === 'Retainer';
     return `<tr class="click" data-act="openClient" data-id="${c.id}"><td style="min-width:210px"><div class="strong">${esc(c.name)}</div><div class="sub">${c.type} · ${esc(c.industry)} · PIC ${esc(c.pic)}</div></td><td><div class="pay-mk">${pill(c.engagement)}${payPill(payMark(c))}${R ? payPill(retMonthMark(c)) : ''}</div></td><td class="right num">${R ? (payTerm(c.retainer) ? `${rpS(c.retainer.fee)}<div class="sub">per kontrak, termin</div>` : `${rp(c.retainer.fee)}<div class="sub">per bulan</div>`) : '<span class="sub">-</span>'}</td><td>${retCell(c)}</td><td class="num ${R && daysFrom(c.retainer.end) <= 60 ? 't-bad' : ''}">${R ? fDate(c.retainer.end) : '<span class="sub">Per perkara</span>'}</td><td class="right num">${act}</td><td class="right num ${od ? 't-bad' : ''}">${ar ? rp(ar) : '-'}</td>${me.role === 'ma' ? `<td class="right"><button class="icon-btn" data-act="askDelClient" data-id="${c.id}" aria-label="Hapus" title="Hapus" style="color:var(--bad)">${ic('trash')}</button></td>` : ''}</tr>`; }).join('') || emptyRow(me.role === 'ma' ? 8 : 7, 'Tidak ada klien di kategori ini.')}
@@ -3142,6 +3167,7 @@ VIEWS.billing = () => {
   const counts = {}; st.forEach(s => counts[s] = s === 'Semua' ? all.length : all.filter(i => effInv(i) === s).length);
   let list = ui.invFilter === 'Semua' ? all : all.filter(i => effInv(i) === ui.invFilter);
   if (ui.invCat !== 'Semua') list = list.filter(i => client(i.clientId).engagement === ui.invCat);
+  list = applySort(list, 'invSort', i => client(i.clientId).name, i => matter(i.matterId)?.opened || i.issued);
   const paidM = sum(all.filter(i => i.status === 'Lunas' && i.paidOn >= monthStart), i => i.amount);
   const ar = all.filter(i => i.status === 'Terkirim'); const od = ar.filter(i => effInv(i) === 'Jatuh Tempo');
   const aw = all.filter(i => i.status === 'Menunggu Persetujuan');
@@ -3151,7 +3177,7 @@ VIEWS.billing = () => {
     ${kpi('Lewat jatuh tempo', `<span class="${od.length ? 't-bad' : ''}">${rpS(sum(od, i => i.amount))}</span>`, `${od.length} tagihan perlu ditindaklanjuti`)}
     ${kpi('Menunggu persetujuan MP', rpS(sum(aw, i => i.amount)), `${aw.length} tagihan`)}
   </div>
-  <div class="toolbar">${seg('invFilter', st, counts)}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn" data-act="legacyInv">${ic('clock')}Tagihan terdahulu</button><button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
+  <div class="toolbar">${seg('invFilter', st, counts)}${sortSel('invSort', 'Tanggal perkara dimulai', 'Tanggal invoice terbaru')}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn" data-act="legacyInv">${ic('clock')}Tagihan terdahulu</button><button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
   <section class="panel">${invoiceTable(list)}</section>`;
 };
 
@@ -3440,6 +3466,7 @@ VIEWS.proposals = () => {
   const counts = {Semua:all.length}; ['Draft','Terkirim','Diterima','Ditolak'].forEach(k => counts[k] = all.filter(x => x.status === k).length);
   let list = ui.propFilter === 'Semua' ? all : all.filter(x => x.status === ui.propFilter);
   const q = ui.propQ.trim().toLowerCase(); if (q) list = list.filter(x => (x.client + ' ' + x.services.join(' ')).toLowerCase().includes(q));
+  list = applySort(list, 'propSort', x => x.client, x => x.date);
   const sentM = all.filter(x => x.status !== 'Draft' && x.date >= monthStart).length;
   const decided = counts.Diterima + counts.Ditolak; const rate = decided ? Math.round(counts.Diterima / decided * 100) : 0;
   const noLink = tpls.filter(t => !t.url).length;
@@ -3458,7 +3485,7 @@ VIEWS.proposals = () => {
       ${sel.length ? `<div class="sel-bar"><div><b>${sel.length} jasa hukum dipilih</b><div class="sub">${sel.map(id => esc(tpls.find(t => t.id === id).name)).join(' · ')}</div></div>
         <div class="acts" style="flex-wrap:wrap">${sel.map(id => tpls.find(t => t.id === id)).filter(t => t.url).map(t => `<a class="btn sm" href="${esc(t.url)}" target="_blank" rel="noopener noreferrer">${ic('file')}${esc(t.name)}</a>`).join('')}${me.role !== 'mp' ? btn(ic('plus') + 'Catat proposal', 'propNew', {}, 'primary') : ''}${btn('Batal pilih', 'propClear', {}, 'ghost')}</div></div>` : ''}
     </div>`, me.role === 'ma' ? btn(ic('plus') + 'Jasa hukum baru', 'tplEdit', {id:''}) : '')}
-  ${panel('Daftar proposal', `<div class="panel-b" style="padding-bottom:0"><div class="toolbar">${seg('propFilter', ['Semua','Draft','Terkirim','Diterima','Ditolak'], counts)}<div class="search">${ic('search')}<input id="q-prop" data-filter="propQ" placeholder="Cari klien atau jasa hukum" value="${esc(ui.propQ)}" aria-label="Cari proposal"></div></div></div>
+  ${panel('Daftar proposal', `<div class="panel-b" style="padding-bottom:0"><div class="toolbar">${seg('propFilter', ['Semua','Draft','Terkirim','Diterima','Ditolak'], counts)}<div class="search">${ic('search')}<input id="q-prop" data-filter="propQ" placeholder="Cari klien atau jasa hukum" value="${esc(ui.propQ)}" aria-label="Cari proposal"></div>${sortSel('propSort', 'Tanggal proposal', 'Tanggal proposal terbaru')}</div></div>
     <div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Tanggal</th><th>Klien / calon klien</th><th>Jasa hukum</th><th>Status</th><th>Dibuat oleh</th><th>Dokumen</th><th class="right">Aksi</th></tr></thead><tbody>
     ${list.map(x => `<tr><td class="num" style="white-space:nowrap">${fDate(x.date)}</td><td style="min-width:180px"><div class="strong">${esc(x.client)}</div>${x.note ? `<div class="sub">${esc(x.note)}</div>` : ''}</td><td style="min-width:200px"><div class="chips">${x.services.map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div></td><td>${pill(x.status)}</td><td style="white-space:nowrap">${esc(user(x.by)?.short || '-')}</td><td>${x.docUrl ? `<a class="btn sm" href="${esc(x.docUrl)}" target="_blank" rel="noopener noreferrer">${ic('file')}Buka</a>` : '<span class="sub">-</span>'}</td><td><div class="acts">${(me.role !== 'mp' ? btn(ic('mail'), 'mailCompose', {tpl:'proposal', prop:x.id}, 'ghost') : '') + (canEditProp(x) ? btn('Ubah', 'propEdit', {id:x.id}) + btn(ic('trash'), 'propDel', {id:x.id}, 'ghost') : '')}</div></td></tr>`).join('') || emptyRow(7, all.length ? 'Tidak ada proposal yang cocok dengan filter.' : 'Belum ada proposal. Pilih jasa hukum di atas lalu klik Catat proposal.')}
     </tbody></table></div>`, me.role !== 'mp' ? btn(ic('plus') + 'Catat proposal', 'propNew', {}, 'primary') : '')}
@@ -3790,11 +3817,20 @@ function wBullets(doc, y, items, num){
 const WTBL = draw => ({theme:'plain', rowPageBreak:'avoid', styles:{font:'helvetica', fontSize:8.7, textColor:[35,35,35], cellPadding:{top:2, right:2.2, bottom:2, left:2.2}, valign:'top', overflow:'linebreak', halign:'justify'},
   headStyles:{fontStyle:'bold', fontSize:8, textColor:NAVY, fillColor:TINT}, alternateRowStyles:{fillColor:ZEBRA}, margin:{left:WM, right:WM, top:22, bottom:20},
   /* rata kiri-kanan buatan sendiri (justify bawaan jsPDF rusak bila satu baris hanya berisi satu kata) */
-  willDrawCell:d => { const c = d.cell; if (d.section !== 'body' || c.styles.halign !== 'justify') return; c.styles.halign = 'left';
+  /* sel kaya: bagian di antara **...** tebal; diukur dalam huruf tebal agar tidak pernah meluber */
+  didParseCell:d => { const c = d.cell, raw = c.raw && typeof c.raw === 'object' ? c.raw.content : c.raw;
+    if (d.section === 'body' && typeof raw === 'string' && raw.includes('**')) { c.__rich = true; c.styles.fontStyle = 'bold'; c.styles.halign = 'left'; } },
+  willDrawCell:d => { const c = d.cell; if (c.__rich) { c.__rl = c.text.slice(); c.text = []; return; } if (d.section !== 'body' || c.styles.halign !== 'justify') return; c.styles.halign = 'left';
     const doc = d.doc, raw = c.raw && typeof c.raw === 'object' ? c.raw.content : c.raw, w = c.width - c.padding('left') - c.padding('right'), lines = [];
     String(raw == null ? '' : raw).split(/\r\n|\r|\n/).forEach(par => { const ls = doc.splitTextToSize(par, w); (ls.length ? ls : ['']).forEach((t, i, arr) => lines.push({t, last:i === arr.length - 1})); });
     if (lines.length !== c.text.length) return; c.__jl = lines; c.__jw = w; c.text = []; },
   didDrawCell:d => { const doc = d.doc, c = d.cell;
+    if (c.__rl) { const k = doc.internal.scaleFactor, fs = doc.internal.getFontSize() / k, lh = fs * doc.getLineHeightFactor();
+      let y = c.getTextPos().y + fs * (2 - 1.15), bold = false; const x0 = c.x + c.padding('left');
+      c.__rl.forEach(line => { let x = x0; line.split(/(\*\*)/).forEach(seg => { if (seg === '**') { bold = !bold; return; } if (!seg) return;
+          doc.setFont('helvetica', bold ? 'bold' : 'normal'); doc.setTextColor(...(bold ? NAVY : [35,35,35])); doc.text(seg, x, y); x += doc.getTextWidth(seg); });
+        y += lh; });
+      doc.setFont('helvetica', 'normal'); doc.setTextColor(35,35,35); }
     if (c.__jl) { const k = doc.internal.scaleFactor, fs = doc.internal.getFontSize() / k, lh = fs * doc.getLineHeightFactor(), sp = doc.getTextWidth(' ');
       let y = c.getTextPos().y + fs * (2 - 1.15); const x = c.x + c.padding('left');
       c.__jl.forEach(l => { const ws = l.t.trim().split(/\s+/).filter(Boolean); const tot = ws.reduce((a, w) => a + doc.getTextWidth(w), 0); const gap = ws.length > 1 ? (c.__jw - tot) / (ws.length - 1) : 0;
@@ -3810,7 +3846,7 @@ const wKv = (doc, y, rows) => { doc.autoTable({...WTBL(), alternateRowStyles:{},
 const NW = (o = {}) => ({cellWidth:'wrap', ...o});
 const NWR = (o = {}) => NW({halign:'right', ...o});
 const INVC = {0:NW({fontSize:7.4}), 1:{cellWidth:30, fontStyle:'bold', textColor:NAVY}, 3:NW(), 4:NWR(), 5:{cellWidth:25}};
-const invRow = i => [invNoTxt(i), client(i.clientId).name, (i.matterId ? matter(i.matterId)?.title + ' - ' : '') + (i.basis || ''), `${fDate(i.issued)}\n${fDate(i.due)}`, rp(i.amount)];
+const invRow = i => [invNoTxt(i), client(i.clientId).name, (i.matterId && matter(i.matterId) ? '**' + matter(i.matterId).title + '**\n' : '') + (i.basis || '-'), `${fDate(i.issued)}\n${fDate(i.due)}`, rp(i.amount)];
 const nextEvent = m => S.events.filter(e => e.matterId === m.id && e.date >= TODAY).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0] || null;
 /* Langkah dan agenda selanjutnya digabung menjadi satu */
 function nextPlan(m){
@@ -3860,14 +3896,14 @@ const WSEC = {
     return ex.notes.length ? tbl(doc, y, ['Jenis','Hal','Keterangan','Penanggung jawab'], ex.notes, {0:{cellWidth:24}, 1:{cellWidth:52}, 3:{cellWidth:32}}) : y;
   },
   progress(doc, x, y){
-    y = pdfPara(doc, y, `Ada **${x.active.length} perkara** yang sedang berjalan. **${x.updated.length} perkara** mendapat perkembangan baru selama ${x.label}. Untuk setiap perkara dicantumkan perkembangan minggu ini, posisi terakhir, langkah selanjutnya, yang digabung dengan agenda terdekat.`);
+    y = pdfPara(doc, y, `Ada ${x.active.length} perkara yang sedang berjalan. ${x.updated.length} perkara mendapat perkembangan baru selama ${x.label}. Untuk setiap perkara dicantumkan perkembangan minggu ini, posisi terakhir, langkah selanjutnya, yang digabung dengan agenda terdekat.`);
     y = tbl(doc, y, ['Perkara dan PIC','Perkembangan minggu ini','Langkah & agenda selanjutnya'],
       x.upd.map(({m, ups}) => { const l = latest(m); const late = l && l.nextDate && l.nextDate < TODAY;
-        return [`${m.title}\n${client(m.clientId).name}\nPIC: ${user(m.picMain)?.short || '-'}${(m.picSupport || []).length ? ' / ' + names(m.picSupport) : ''}`,
+        return [`**${m.title}**\n**${client(m.clientId).name}**\n${picLines(m)}`,
           ups.length ? ups.slice().reverse().map(u => `${fDate(u.date)} - ${u.status}: ${u.desc}`).join('\n\n') : `Tidak ada perkembangan baru. Posisi terakhir: ${l ? l.status + ' (' + fDate(l.date) + ')' : '-'}.`,
           planText(m)]; }),
-      {0:{cellWidth:48, fontStyle:'bold', textColor:NAVY}, 2:{cellWidth:58}});
-    if (x.held.length) { y = wSub(doc, y, 'Perkara yang sedang on hold'); y = tbl(doc, y, ['Perkara','Alasan','Sejak','Perkiraan dilanjutkan'], x.held.map(m => [`${m.title}\n${client(m.clientId).name}`, m.hold ? m.hold.reason : '-', m.hold ? fDate(m.hold.since) : '-', m.hold && m.hold.until ? fDate(m.hold.until) : 'Belum ditentukan']), {0:{cellWidth:62, fontStyle:'bold', textColor:NAVY}, 2:NW(), 3:{cellWidth:32}}); }
+      {0:{cellWidth:56}, 2:{cellWidth:56}});
+    if (x.held.length) { y = wSub(doc, y, 'Perkara yang sedang on hold'); y = tbl(doc, y, ['Perkara','Alasan','Sejak','Perkiraan dilanjutkan'], x.held.map(m => [`**${m.title}**\n**${client(m.clientId).name}**\n${picLines(m)}`, m.hold ? m.hold.reason : '-', m.hold ? fDate(m.hold.since) : '-', m.hold && m.hold.until ? fDate(m.hold.until) : 'Belum ditentukan']), {0:{cellWidth:62, fontStyle:'bold', textColor:NAVY}, 2:NW(), 3:{cellWidth:32}}); }
     return y;
   },
   klien(doc, x, y){
@@ -3875,17 +3911,17 @@ const WSEC = {
     const rows = S.clients.slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => { const inv = S.invoices.filter(i => i.clientId === c.id && billedInv(i) && i.issued <= x.we);
       const paid = sum(inv.filter(i => i.status === 'Lunas'), i => i.amount), tot = sum(inv, i => i.amount);
       return [c.name, c.engagement, String(S.matters.filter(m => m.clientId === c.id && m.status !== 'Selesai').length), String(inv.length), rp(tot), rp(paid), rp(tot - paid)]; });
-    y = pdfPara(doc, y, `Firma saat ini menangani **${S.clients.length} klien** (${S.clients.filter(c => c.engagement === 'Retainer').length} retainer dan ${S.clients.filter(c => c.engagement !== 'Retainer').length} case per case). **Invoice tertagih** adalah invoice yang sudah dikirim ke klien, baik yang sudah maupun yang belum dibayar.`);
+    y = pdfPara(doc, y, `Firma saat ini menangani ${S.clients.length} klien (${S.clients.filter(c => c.engagement === 'Retainer').length} retainer dan ${S.clients.filter(c => c.engagement !== 'Retainer').length} case per case). Invoice tertagih adalah invoice yang sudah dikirim ke klien, baik yang sudah maupun yang belum dibayar.`);
     y = wSub(doc, y, 'Daftar klien');
     y = tbl(doc, y, ['Klien','Kategori','Perkara aktif','Invoice','Total tertagih','Sudah dibayar','Belum dibayar'], rows,
       {0:{fontStyle:'bold', textColor:NAVY}, 1:NW(), 2:NW({halign:'center'}), 3:NW({halign:'center'}), 4:NWR(), 5:NWR(), 6:NWR()});
     y = wSub(doc, wNeed(doc, y, 30), 'Invoice tertagih minggu ini');
-    y = pdfPara(doc, y, tw.length ? `**${tw.length} invoice** dikirim ke klien selama ${x.label}, dengan total **${rpW(sum(tw, i => i.amount))}**.` : `Tidak ada invoice yang dikirim ke klien selama ${x.label}.`, 9.5);
+    y = pdfPara(doc, y, tw.length ? `${tw.length} invoice dikirim ke klien selama ${x.label}, dengan total ${rpW(sum(tw, i => i.amount))}.` : `Tidak ada invoice yang dikirim ke klien selama ${x.label}.`, 9.5);
     return tw.length ? tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue / jatuh tempo','Jumlah','Status'], tw.map(i => [...invRow(i), effInv(i)]), INVC) : y;
   },
   calon(doc, x, y){
     const c = calonOf(x), done = propsAll().filter(p => (p.status === 'Diterima' || p.status === 'Ditolak') && inRange(p.date, addDays(x.ws, -60), x.we));
-    y = pdfPara(doc, y, c.length ? `Ada **${c.length} calon klien** yang sedang dalam proses penawaran jasa hukum, diurutkan dari proposal yang paling lama.` : 'Tidak ada calon klien yang sedang dalam proses penawaran.');
+    y = pdfPara(doc, y, c.length ? `Ada ${c.length} calon klien yang sedang dalam proses penawaran jasa hukum, diurutkan dari proposal yang paling lama.` : 'Tidak ada calon klien yang sedang dalam proses penawaran.');
     if (c.length) y = tbl(doc, y, ['Calon klien','Jasa hukum yang ditawarkan','Tanggal proposal','Status','Keterangan'],
       c.map(p => [p.client, (p.services || []).join(', ') || '-', fDate(p.date), p.status === 'Terkirim' ? 'Proposal terkirim' : 'Draf proposal', p.status === 'Terkirim' ? `Menunggu tanggapan ${Math.max(0, -daysFrom(p.date))} hari` + (p.note ? '\n' + p.note : '') : (p.note || 'Belum dikirim')]),
       {0:{fontStyle:'bold', textColor:NAVY}, 2:NW(), 3:NW(), 4:{cellWidth:44}});
@@ -3896,7 +3932,7 @@ const WSEC = {
     const p = piutangOf(); if (!p.length) return pdfPara(doc, y, 'Tidak ada piutang. Semua invoice yang sudah dikirim ke klien telah dibayar.');
     const bucket = i => { const n = -daysFrom(i.due); return n <= 0 ? 0 : n <= 30 ? 1 : n <= 60 ? 2 : 3; };
     const tot = [0,0,0,0]; p.forEach(i => tot[bucket(i)] += i.amount);
-    y = pdfPara(doc, y, `Total piutang klien **${rpW(sum(p, i => i.amount))}** dari ${p.length} invoice. ${tot[1] + tot[2] + tot[3] ? `Sebesar **${rpW(tot[1] + tot[2] + tot[3])}** sudah lewat jatuh tempo dan perlu ditagih ulang.` : 'Semuanya belum jatuh tempo.'}`);
+    y = pdfPara(doc, y, `Total piutang klien ${rpW(sum(p, i => i.amount))} dari ${p.length} invoice. ${tot[1] + tot[2] + tot[3] ? `Sebesar ${rpW(tot[1] + tot[2] + tot[3])} sudah lewat jatuh tempo dan perlu ditagih ulang.` : 'Semuanya belum jatuh tempo.'}`);
     y = bTiles(doc, y, [['Belum jatuh tempo', rpS(tot[0]), 'Masih dalam tenggat', 'gold'], ['Terlambat 1-30 hari', rpS(tot[1]), ''], ['Terlambat 31-60 hari', rpS(tot[2]), '', tot[2] ? 'bad' : ''], ['Terlambat > 60 hari', rpS(tot[3]), '', tot[3] ? 'bad' : '']], 4);
     const by = {}; p.forEach(i => { const r = by[i.clientId] ||= {n:0, t:0, b:[0,0,0,0], due:i.due}; r.n++; r.t += i.amount; r.b[bucket(i)] += i.amount; if (i.due < r.due) r.due = i.due; });
     y = wSub(doc, y, 'Piutang per klien');
@@ -3912,7 +3948,7 @@ const WSEC = {
     const rows = months.map(ym => { const inv = S.invoices.filter(i => billedInv(i) && i.issued.slice(0,7) === ym), rec = S.invoices.filter(i => i.status === 'Lunas' && i.paidOn && i.paidOn.slice(0,7) === ym && i.paidOn <= x.we);
       return [ymLabel(ym), String(inv.length), rp(sum(inv, i => i.amount)), rp(sum(rec, i => i.amount))]; });
     y = wSub(doc, wNeed(doc, y, 40), `Omzet per bulan tahun ${yr}`);
-    y = pdfPara(doc, y, '**Ditagih** adalah nilai invoice yang dikirim ke klien pada bulan tersebut. **Diterima** adalah pembayaran yang masuk pada bulan tersebut.', 9);
+    y = pdfPara(doc, y, 'Ditagih adalah nilai invoice yang dikirim ke klien pada bulan tersebut. Diterima adalah pembayaran yang masuk pada bulan tersebut.', 9);
     const ti = S.invoices.filter(i => billedInv(i) && i.issued.slice(0,4) === yr && i.issued <= x.we);
     return tbl(doc, y, ['Bulan','Invoice','Ditagih','Diterima'], [...rows, totalRow(['Total ' + yr, String(ti.length), rp(sum(ti, i => i.amount)), rp(x.revYear)])], {1:NW({halign:'center'}), 2:NWR({cellWidth:44}), 3:NWR({cellWidth:44})});
   },
@@ -3920,7 +3956,7 @@ const WSEC = {
     const nb = weekNew(x);
     y = pdfPara(doc, y, `Selama ${x.label} tercatat ${nb.clients.length} klien baru, ${nb.matters.length} perkara baru, dan ${nb.props.length} proposal jasa hukum. ${nb.props.filter(p => p.status === 'Diterima').length ? nb.props.filter(p => p.status === 'Diterima').length + ' proposal sudah diterima calon klien.' : ''}`);
     if (nb.clients.length) { y = wSub(doc, y, 'Klien baru'); y = tbl(doc, y, ['Klien','Jenis','Kategori','PIC klien','Terdaftar'], nb.clients.map(c => [c.name, c.type || '-', c.engagement, c.pic || '-', fDate(c.since)]), {2:{cellWidth:26}, 4:{cellWidth:22}}); }
-    if (nb.matters.length) { y = wSub(doc, y, 'Perkara baru'); y = tbl(doc, y, ['Perkara','Klien','Bidang','PIC','Dibuka'], nb.matters.map(m => [m.title, client(m.clientId).name, m.area || '-', `${user(m.picMain)?.short || '-'}${(m.picSupport || []).length ? ' / ' + names(m.picSupport) : ''}`, fDate(m.opened)]), {2:{cellWidth:26}, 4:{cellWidth:22}}); }
+    if (nb.matters.length) { y = wSub(doc, y, 'Perkara baru'); y = tbl(doc, y, ['Perkara','Klien','Bidang','PIC','Dibuka'], nb.matters.map(m => [`**${m.title}**`, `**${client(m.clientId).name}**`, m.area || '-', picLines(m), fDate(m.opened)]), {2:{cellWidth:26}, 4:{cellWidth:22}}); }
     if (nb.props.length) { y = wSub(doc, y, 'Proposal jasa hukum'); y = tbl(doc, y, ['Calon klien','Jasa hukum','Tanggal','Status'], nb.props.map(p => [p.client, (p.services || []).join(', ') || '-', fDate(p.date), p.status]), {2:{cellWidth:22}, 3:{cellWidth:22}}); }
     return y;
   },
@@ -3934,12 +3970,12 @@ const WSEC = {
     return tbl(doc, y, ['Tanggal','Jam','Kegiatan','Perkara'], rows, {0:{cellWidth:36}, 1:{cellWidth:21}, 3:{cellWidth:50}});
   },
   pendapatan(doc, x, y){
-    y = pdfPara(doc, y, `Selama ${x.label} firma menerima **${rpW(sum(x.paid, i => i.amount))}**. Sejak awal bulan pemasukan mencapai **${rpW(x.revMonth)}**, dan sejak awal tahun **${rpW(x.revYear)}**.`);
+    y = pdfPara(doc, y, `Selama ${x.label} firma menerima ${rpW(sum(x.paid, i => i.amount))}. Sejak awal bulan pemasukan mencapai ${rpW(x.revMonth)}, dan sejak awal tahun ${rpW(x.revYear)}.`);
     y = bTiles(doc, y, [['Minggu ini', rpS(sum(x.paid, i => i.amount)), x.paid.length + ' pembayaran', 'gold'], ['Bulan berjalan', rpS(x.revMonth), ymLabel(x.we.slice(0,7))], ['Tahun berjalan', rpS(x.revYear), 'Sejak 1 Januari ' + x.we.slice(0,4)]], 3);
     y = wSub(doc, y, 'Tren pemasukan 6 minggu terakhir');
     const trend = [5,4,3,2,1,0].map(k => { const a = addDays(x.ws, -7*k), b = addDays(a, 6); return [fDate(a).replace(/ \d{4}$/, ''), sum(S.invoices.filter(i => i.status === 'Lunas' && i.paidOn && inRange(i.paidOn, a, b)), i => i.amount)]; });
     y = bChart(doc, y + 1, trend, v => v ? rpS(v).replace('Rp ', '') : '0');
-    const tw = sum(trend.slice(0,5), t => t[1]) / 5; y = pdfPara(doc, y - 2, `Rata-rata pemasukan lima minggu sebelumnya **${rpW(Math.round(tw))} per minggu**. Pemasukan minggu ini **${trend[5][1] >= tw ? 'berada di atas' : 'berada di bawah'}** rata-rata tersebut (batang emas).`, 9);
+    const tw = sum(trend.slice(0,5), t => t[1]) / 5; y = pdfPara(doc, y - 2, `Rata-rata pemasukan lima minggu sebelumnya ${rpW(Math.round(tw))} per minggu. Pemasukan minggu ini ${trend[5][1] >= tw ? 'berada di atas' : 'berada di bawah'} rata-rata tersebut (batang emas).`, 9);
     const byC = {}; x.paid.forEach(i => byC[i.clientId] = (byC[i.clientId] || 0) + i.amount);
     if (!x.paid.length) return y;
     y = wSub(doc, y, 'Rincian pemasukan minggu ini per klien');
@@ -4014,7 +4050,7 @@ function buildWeeklyPDF(ids){
   let toc = null;
   if (!one) {
     y = pdfPara(doc, y, 'Dengan hormat,', 10);
-    y = pdfPara(doc, y - 1, `Bersama ini kami sampaikan laporan mingguan Budihardjo Hardisurjo & Partners untuk periode **${x.label}**. Laporan terdiri atas **lima dokumen**: perkembangan perkara, klien dan invoice tertagih, calon klien, piutang klien, dan omzet. Angka penting minggu ini tercantum di bawah.`, 10);
+    y = pdfPara(doc, y - 1, `Bersama ini kami sampaikan laporan mingguan Budihardjo Hardisurjo & Partners untuk periode ${x.label}. Laporan terdiri atas lima dokumen: perkembangan perkara, klien dan invoice tertagih, calon klien, piutang klien, dan omzet. Angka penting minggu ini tercantum di bawah.`, 10);
     const pi = piutangOf(), tw = x.issued.filter(billedInv);
     y = bTiles(doc, y + 1, [
       ['Omzet minggu ini', rpS(sum(x.paid, i => i.amount)), `Bulan ini ${rpS(x.revMonth)}`, 'gold'],
@@ -4033,7 +4069,7 @@ function buildWeeklyPDF(ids){
   ids.forEach((id, k) => { const r = REPORTS.find(z => z.id === id); y = wHeading(doc, y, one ? 0 : k + 1, r.name); y = WSEC[id](doc, x, y); });
   if (!one) {
     y = wNeed(doc, y + 4, 76);
-    y = pdfPara(doc, y, 'Demikian laporan mingguan ini kami sampaikan dengan hormat sebagai bahan perhatian dan pertimbangan **Bapak dan Ibu Managing Partner**. Apabila terdapat hal yang memerlukan penjelasan atau tindak lanjut, kami dengan senang hati siap menyampaikannya. Atas perhatian, arahan, dan persetujuan Bapak dan Ibu, kami mengucapkan terima kasih.', 10);
+    y = pdfPara(doc, y, 'Demikian laporan mingguan ini kami sampaikan dengan hormat sebagai bahan perhatian dan pertimbangan Bapak dan Ibu Managing Partner. Apabila terdapat hal yang memerlukan penjelasan atau tindak lanjut, kami dengan senang hati siap menyampaikannya. Atas perhatian, arahan, dan persetujuan Bapak dan Ibu, kami mengucapkan terima kasih.', 10);
     y = wSign(doc, y + 2);
     doc.setPage(toc.page);
     doc.__sec.forEach((s, k) => { const c = Math.floor(k / toc.rows), r = k % toc.rows, xx = WM + 5 + c * toc.cw, yy = toc.y + r * 6.2;
@@ -5205,6 +5241,7 @@ document.addEventListener('input', e => {
   if (el.id === 'nu-user') { el.dataset.touched = '1'; return; }
   const k = el.dataset.filter; if (!k) return;
   ui[k] = el.value; const id = el.id, pos = el.selectionStart;
+  if (SORT_KEYS.includes(k)) { try { const o = {}; SORT_KEYS.forEach(x => o[x] = ui[x]); localStorage.setItem('bhp-sort', JSON.stringify(o)); } catch (e) {} }
   render();
   const n = document.getElementById(id);
   if (n && n.tagName === 'INPUT') { n.focus(); try { n.setSelectionRange(pos, pos); } catch(_){} }
