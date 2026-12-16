@@ -2833,12 +2833,14 @@ VIEWS.clients = () => {
 /* ---- Tagihan ---- */
 function invActions(i){
   const s = effInv(i); let a = '';
+  if (i.legacy && i.status === 'Lunas') return `<div class="acts">${me.role === 'ma' ? btn(ic('edit') + 'Ubah', 'paidEdit', {id:i.id}) + btn(ic('trash') + 'Hapus', 'invDel', {id:i.id}) : '<span class="sub">Tercatat</span>'}</div>`;
   if (me.role === 'ma' && ['Draft','Menunggu Persetujuan'].includes(i.status)) a += btn('Ubah', 'editInvoice', {id:i.id});
   if (me.role === 'ma' && i.status === 'Draft') a += btn('Ajukan ke MP', 'invSet', {id:i.id, s:'Menunggu Persetujuan'}, 'primary');
   if (me.role === 'mp' && i.status === 'Menunggu Persetujuan') a += btn('Kembalikan', 'invSet', {id:i.id, s:'Draft'}) + btn('Setujui & kirim', 'invSet', {id:i.id, s:'Terkirim'}, 'primary');
   if (i.status === 'Terkirim' && me.role !== 'associate') a += btn(ic('check') + 'Tandai sudah dibayar', 'payMark', {inv:i.id}, 'primary');
   if (i.status === 'Lunas' && me.role === 'ma') a += btn(ic('edit') + 'Ubah', 'paidEdit', {id:i.id}) + btn('Batalkan lunas', 'payUndo', {id:i.id});
   if (me.role !== 'associate' && ['Terkirim','Lunas'].includes(i.status)) a += btn(ic('mail') + 'Email', 'mailCompose', {tpl: s === 'Jatuh Tempo' ? 'reminder' : 'invoice', inv:i.id});
+  if (me.role === 'ma') a += btn(ic('trash') + 'Hapus', 'invDel', {id:i.id});
   return `<div class="acts">${a}</div>`;
 }
 function invoiceTable(list, compact){
@@ -4498,6 +4500,10 @@ const FORMS = {
     logAct(`mengubah tagihan lunas ${old}${no && no !== old ? ' menjadi ' + no : ''} (${client(i.clientId).name})`, {view:'billing', kind:'invoice'});
     done('Tagihan lunas diperbarui');
   },
+  invDelOk(d, f){ const i = S.invoices.find(x => x.id === f.dataset.id); if (!i) { closeModal(); return; }
+    S.invoices = S.invoices.filter(x => x.id !== i.id);
+    logAct(`menghapus tagihan ${invNoTxt(i)} (${client(i.clientId).name}, ${rpS(i.amount)})`, {view:'billing', kind:'invoice'});
+    done('Tagihan dihapus'); },
   payUndoOk(d, f){ ACTS.payUndoDo(f.dataset.id); },
   savePay(d, f){
     const pd = d.paidOn; const amt = Math.round(parseFloat(d.amount)); const note = (d.note || '').trim();
@@ -4835,6 +4841,13 @@ const ACTS = {
   rmSvc(d, el){ el.closest('.svc-row').remove(); },
   legacyInv(){ legacyInvForm(); },
   payMark(d){ payForm(d); },
+  invDel(d){ const i = S.invoices.find(x => x.id === d.id); const c = client(i.clientId);
+    const real = !i.legacy && ['Terkirim','Lunas'].includes(i.status);
+    openModal('Hapus tagihan?', `<form class="form" data-form="invDelOk" data-id="${i.id}">
+      <p>Tagihan <b>${esc(invNoTxt(i))}</b> untuk <b>${esc(c.name)}</b> senilai <b>${rp(i.amount)}</b> (${esc(effInv(i))}${i.legacy ? ', tagihan terdahulu' : ''}) akan dihapus permanen.</p>
+      <p class="sub">Omzet, piutang, penanda pembayaran klien, dan laporan ikut menyesuaikan.${i.termId ? ' Termin terkait kembali berstatus belum ditagih.' : ''}</p>
+      ${real ? `<label class="check-line"><input type="checkbox" name="ok" required><span>Saya paham tagihan ini sudah ${i.status === 'Lunas' ? 'dibayar' : 'dikirim ke klien'}; simpan arsipnya terlebih dahulu bila perlu.</span></label>` : ''}
+      <div class="form-foot"><button type="button" class="btn" data-act="closeModal">Batal</button><button type="submit" class="btn danger">${ic('trash')}Hapus tagihan</button></div></form>`); },
   paidEdit(d){ paidEditForm(S.invoices.find(x => x.id === d.id)); },
   payUndo(d){ const i = S.invoices.find(x => x.id === d.id);
     openModal('Batalkan tanda lunas?', `<form class="form" data-form="payUndoOk" data-id="${i.id}"><p>Tagihan <b>${esc(invNoTxt(i))}</b> (${esc(client(i.clientId).name)}) akan kembali berstatus <b>${i.direct ? 'belum ditagih (catatan pembayaran dihapus)' : 'Terkirim / belum dibayar'}</b>, dan tanggal pembayaran ${i.paidOn ? fDate(i.paidOn) : ''} dihapus.</p>${foot('Batalkan tanda lunas')}</form>`); },
