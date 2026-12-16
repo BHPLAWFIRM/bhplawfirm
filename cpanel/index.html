@@ -1255,6 +1255,7 @@ const termLabel = (m, t) => m.fee.scheme === 'Bertahap' ? `Termin ${m.fee.terms.
 const termOfInv = i => { const m = i.matterId && matter(i.matterId); return m && m.fee ? m.fee.terms.find(t => t.id === i.termId) : null; };
 const feeStats = m => { const f = m.fee; if (!f) return null; const invs = f.terms.map(t => termInv(t)).filter(Boolean);
   return {total:f.total, billed:sum(invs, i => i.amount), paid:sum(invs.filter(i => i.status === 'Lunas'), i => i.amount), next:f.terms.find(t => !termInv(t))}; };
+const invNoTxt = i => i.no || 'Tanpa nomor invoice';
 const effInv = i => (i.status === 'Terkirim' && i.due < TODAY) ? 'Jatuh Tempo' : i.status;
 /* Penanda pembayaran klien: dari semua invoice yang sudah dikirim ke klien */
 const payMark = c => { const inv = S.invoices.filter(i => i.clientId === c.id);
@@ -2868,7 +2869,7 @@ function deadlineNotes(){
   if (role !== 'mp') S.dailies.filter(r => r.userId === me.id && r.date >= TODAY).flatMap(r => r.items.map(it => ({r, it}))).forEach(({r, it}) => { if (!it.deadline || it.status === 'Selesai') return; const n = daysFrom(it.deadline); if (n > 1) return;
     out.push({key:`d:${it.id}:${it.deadline}:${n < 0 ? 'x' : n}`, level:lvl(n), icon:'clock', text:`Deadline kegiatan ${when(n)}: ${it.text.replace(/\*/g, '')}`, sub:'Laporan harian ' + fShort(r.date), view:'daily', at:it.deadline}); });
   if (all) S.invoices.filter(i => i.status === 'Terkirim' && i.due).forEach(i => { const n = daysFrom(i.due); if (n > 3) return;
-    out.push({key:`i:${i.id}:${i.due}:${n < 0 ? 'x' : n}`, level:n < 0 ? 'bad' : 'warn', icon:'receipt', text:n < 0 ? `Tagihan ${i.no} lewat jatuh tempo ${-n} hari` : `Tagihan ${i.no} jatuh tempo ${when(n)}`, sub:client(i.clientId).name, view:'billing', at:i.due}); });
+    out.push({key:`i:${i.id}:${i.due}:${n < 0 ? 'x' : n}`, level:n < 0 ? 'bad' : 'warn', icon:'receipt', text:n < 0 ? `Tagihan ${invNoTxt(i)} lewat jatuh tempo ${-n} hari` : `Tagihan ${invNoTxt(i)} jatuh tempo ${when(n)}`, sub:client(i.clientId).name, view:'billing', at:i.due}); });
   if (all) S.clients.filter(c => c.engagement === 'Retainer' && c.retainer && c.retainer.end).forEach(c => { const n = daysFrom(c.retainer.end); if (n < 0 || n > 30) return;
     out.push({key:`r:${c.id}:${c.retainer.end}`, level:'warn', icon:'gauge', text:`Kontrak retainer berakhir ${when(n)}`, sub:c.name, view:'retainer', at:c.retainer.end}); });
   if (role !== 'mp' && !dailyOf(me.id, NEXT_WD)) out.push({key:`h:${NEXT_WD}`, level:'warn', icon:'clock', text:`Laporan harian untuk ${fLong(NEXT_WD)} belum dikirim`, sub:'Kirim paling lambat hari ini (H-1)', view:'daily', at:TODAY});
@@ -2987,14 +2988,14 @@ function invActions(i){
   if (me.role === 'ma' && i.status === 'Draft') a += btn('Ajukan ke MP', 'invSet', {id:i.id, s:'Menunggu Persetujuan'}, 'primary');
   if (me.role === 'mp' && i.status === 'Menunggu Persetujuan') a += btn('Kembalikan', 'invSet', {id:i.id, s:'Draft'}) + btn('Setujui & kirim', 'invSet', {id:i.id, s:'Terkirim'}, 'primary');
   if (i.status === 'Terkirim' && me.role !== 'associate') a += btn(ic('check') + 'Tandai sudah dibayar', 'payMark', {inv:i.id}, 'primary');
-  if (i.status === 'Lunas' && me.role === 'ma') a += btn('Batalkan lunas', 'payUndo', {id:i.id});
+  if (i.status === 'Lunas' && me.role === 'ma') a += btn(ic('edit') + 'Ubah', 'paidEdit', {id:i.id}) + btn('Batalkan lunas', 'payUndo', {id:i.id});
   if (me.role !== 'associate' && ['Terkirim','Lunas'].includes(i.status)) a += btn(ic('mail') + 'Email', 'mailCompose', {tpl: s === 'Jatuh Tempo' ? 'reminder' : 'invoice', inv:i.id});
   return `<div class="acts">${a}</div>`;
 }
 function invoiceTable(list, compact){
   return `<div class="tbl-wrap"><table class="no-auto"><thead><tr><th class="right" style="width:44px">No</th><th>No. invoice</th><th>Klien</th>${compact ? '' : '<th>Perkara / dasar</th><th>Tanggal issue</th>'}<th>Jatuh tempo</th><th class="right">Jumlah</th><th>Status</th><th class="right">Aksi</th></tr></thead><tbody>
   ${list.map((i, k) => { const c = client(i.clientId); const od = effInv(i) === 'Jatuh Tempo';
-    return `<tr><td class="right num sub">${k + 1}</td><td class="mono" style="white-space:nowrap">${esc(i.no)}</td><td style="min-width:170px">${esc(c.name)}<div class="sub">${esc(c.engagement || '')}</div></td>${compact ? '' : `<td style="min-width:240px">${i.matterId ? `<div class="strong" style="font-weight:500">${esc(matter(i.matterId)?.title || '-')}</div>` : ''}<div class="sub">${esc(i.basis || '')}${!i.matterId && i.basis === 'Fee perkara' ? ' · perkara terdahulu' : ''}${i.legacy ? ' · <span class="legacy-tag">tagihan terdahulu</span>' + (i.note ? ' · ' + esc(i.note) : '') : ''}${termOfInv(i) ? ' · ' + esc(termLabel(matter(i.matterId), termOfInv(i)).split(':')[0]) : ''}${i.basis === 'Retainer termin' && retTermOf(i) ? ' · ' + esc(retTermOf(i).name) : ''}</div></td><td class="num">${fDate(i.issued)}</td>`}<td class="num ${od ? 't-bad' : ''}">${fDate(i.due)}</td><td class="right num strong">${rp(i.amount)}</td><td>${pill(effInv(i))}${i.status === 'Lunas' && i.paidOn ? `<div class="sub" style="margin-top:3px;white-space:nowrap">Dibayar ${fDate(i.paidOn)}</div>${i.payNote ? `<div class="sub">${esc(i.payNote)}</div>` : ''}` : ''}</td><td>${invActions(i)}</td></tr>`; }).join('') || emptyRow(compact ? 7 : 9, 'Tidak ada tagihan di sini.')}
+    return `<tr><td class="right num sub">${k + 1}</td><td class="mono" style="white-space:nowrap">${esc(invNoTxt(i))}</td><td style="min-width:170px">${esc(c.name)}<div class="sub">${esc(c.engagement || '')}</div></td>${compact ? '' : `<td style="min-width:240px">${i.matterId ? `<div class="strong" style="font-weight:500">${esc(matter(i.matterId)?.title || '-')}</div>` : ''}<div class="sub">${esc(i.basis || '')}${!i.matterId && i.basis === 'Fee perkara' ? ' · perkara terdahulu' : ''}${i.legacy ? ' · <span class="legacy-tag">tagihan terdahulu</span>' + (i.note ? ' · ' + esc(i.note) : '') : ''}${termOfInv(i) ? ' · ' + esc(termLabel(matter(i.matterId), termOfInv(i)).split(':')[0]) : ''}${i.basis === 'Retainer termin' && retTermOf(i) ? ' · ' + esc(retTermOf(i).name) : ''}</div></td><td class="num">${fDate(i.issued)}</td>`}<td class="num ${od ? 't-bad' : ''}">${fDate(i.due)}</td><td class="right num strong">${rp(i.amount)}</td><td>${pill(effInv(i))}${i.status === 'Lunas' && i.paidOn ? `<div class="sub" style="margin-top:3px;white-space:nowrap">Dibayar ${fDate(i.paidOn)}</div>${i.payNote ? `<div class="sub">${esc(i.payNote)}</div>` : ''}` : ''}</td><td>${invActions(i)}</td></tr>`; }).join('') || emptyRow(compact ? 7 : 9, 'Tidak ada tagihan di sini.')}
   </tbody></table></div>`;
 }
 VIEWS.billing = () => {
@@ -3022,7 +3023,7 @@ VIEWS.billing = () => {
 function termTable(m){
   return `<div class="tbl-wrap"><table><thead><tr><th>Termin</th><th class="right">Porsi</th><th class="right">Nominal</th><th>Target</th><th>Status</th><th class="right"></th></tr></thead><tbody>
   ${m.fee.terms.map((t, k) => { const i = termInv(t); const due = !i && t.date && t.date <= addDays(TODAY, 14);
-    return `<tr><td style="min-width:210px"><div class="strong">${m.fee.scheme === 'Bertahap' ? 'Termin ' + (k+1) : 'Sekaligus'}</div><div class="sub">${esc(t.name)}</div></td><td class="right num">${t.pct}%</td><td class="right num strong">${rp(t.amount)}</td><td class="num">${t.date ? dueChip(t.date, !!i) : '<span class="sub">Sesuai tahapan</span>'}</td><td>${pill(termStatus(t))}${i ? `<div class="sub mono" style="margin-top:3px">${esc(i.no)}</div>` : due ? '<div class="sub t-bad" style="margin-top:3px">Siap ditagih</div>' : ''}</td><td><div class="acts">${!i && me.role === 'ma' ? btn('Buat tagihan', 'termBill', {m:m.id, t:t.id}, 'primary') + btn(ic('check') + 'Sudah dibayar', 'payMark', {m:m.id, t:t.id}) : ''}${i && i.status === 'Terkirim' && me.role !== 'associate' ? btn(ic('check') + 'Tandai sudah dibayar', 'payMark', {inv:i.id}, 'primary') : ''}${i && i.status === 'Lunas' && i.paidOn ? `<span class="sub">Dibayar ${fDate(i.paidOn)}</span>` : ''}</div></td></tr>`; }).join('')}
+    return `<tr><td style="min-width:210px"><div class="strong">${m.fee.scheme === 'Bertahap' ? 'Termin ' + (k+1) : 'Sekaligus'}</div><div class="sub">${esc(t.name)}</div></td><td class="right num">${t.pct}%</td><td class="right num strong">${rp(t.amount)}</td><td class="num">${t.date ? dueChip(t.date, !!i) : '<span class="sub">Sesuai tahapan</span>'}</td><td>${pill(termStatus(t))}${i ? `<div class="sub mono" style="margin-top:3px">${esc(invNoTxt(i))}</div>` : due ? '<div class="sub t-bad" style="margin-top:3px">Siap ditagih</div>' : ''}</td><td><div class="acts">${!i && me.role === 'ma' ? btn('Buat tagihan', 'termBill', {m:m.id, t:t.id}, 'primary') + btn(ic('check') + 'Sudah dibayar', 'payMark', {m:m.id, t:t.id}) : ''}${i && i.status === 'Terkirim' && me.role !== 'associate' ? btn(ic('check') + 'Tandai sudah dibayar', 'payMark', {inv:i.id}, 'primary') : ''}${i && i.status === 'Lunas' && i.paidOn ? `<span class="sub">Dibayar ${fDate(i.paidOn)}</span>` : ''}</div></td></tr>`; }).join('')}
   </tbody></table></div>`;
 }
 function feeBlock(m){
@@ -3385,10 +3386,10 @@ function buildMail(o){
   if (o.tpl === 'invoice' || o.tpl === 'reminder') {
     const i = S.invoices.find(x => x.id === o.inv); if (!i) return {to, subject, body, ref};
     const c = client(i.clientId); const m = i.matterId ? matter(i.matterId) : null; to = c.email || ''; ref = i.no;
-    if (o.tpl === 'invoice') { subject = `Invoice ${i.no} - ${c.name}`;
-      body = `Yth. ${c.pic || 'Bapak/Ibu'},\n\nBersama email ini kami sampaikan invoice dengan rincian berikut:\n\nNomor invoice : ${i.no}\nTanggal       : ${fDate(i.issued)}\nUntuk         : ${m ? m.title : i.basis}\nJumlah        : ${rp(i.amount)}\nJatuh tempo   : ${fDate(i.due)}\n\nDokumen invoice terlampir. Mohon konfirmasi apabila pembayaran telah dilakukan.\n\nTerima kasih atas kepercayaan Bapak/Ibu.` + sig; }
-    else { const late = -daysFrom(i.due); subject = `Pengingat pembayaran invoice ${i.no}`;
-      body = `Yth. ${c.pic || 'Bapak/Ibu'},\n\nKami ingin mengingatkan bahwa invoice ${i.no} sebesar ${rp(i.amount)} ${late > 0 ? `telah melewati jatuh tempo ${late} hari (jatuh tempo ${fDate(i.due)})` : `akan jatuh tempo pada ${fDate(i.due)}`}.\n\nMohon bantuan Bapak/Ibu untuk dapat memproses pembayaran. Apabila pembayaran telah dilakukan, mohon abaikan email ini dan kirimkan bukti transfer kepada kami.\n\nTerima kasih.` + sig; }
+    if (o.tpl === 'invoice') { subject = `Invoice ${invNoTxt(i)} - ${c.name}`;
+      body = `Yth. ${c.pic || 'Bapak/Ibu'},\n\nBersama email ini kami sampaikan invoice dengan rincian berikut:\n\nNomor invoice : ${invNoTxt(i)}\nTanggal       : ${fDate(i.issued)}\nUntuk         : ${m ? m.title : i.basis}\nJumlah        : ${rp(i.amount)}\nJatuh tempo   : ${fDate(i.due)}\n\nDokumen invoice terlampir. Mohon konfirmasi apabila pembayaran telah dilakukan.\n\nTerima kasih atas kepercayaan Bapak/Ibu.` + sig; }
+    else { const late = -daysFrom(i.due); subject = `Pengingat pembayaran invoice ${invNoTxt(i)}`;
+      body = `Yth. ${c.pic || 'Bapak/Ibu'},\n\nKami ingin mengingatkan bahwa invoice ${invNoTxt(i)} sebesar ${rp(i.amount)} ${late > 0 ? `telah melewati jatuh tempo ${late} hari (jatuh tempo ${fDate(i.due)})` : `akan jatuh tempo pada ${fDate(i.due)}`}.\n\nMohon bantuan Bapak/Ibu untuk dapat memproses pembayaran. Apabila pembayaran telah dilakukan, mohon abaikan email ini dan kirimkan bukti transfer kepada kami.\n\nTerima kasih.` + sig; }
   } else if (o.tpl === 'proposal') {
     const x = PROP.props.find(p => p.id === o.prop); if (!x) return {to, subject, body, ref};
     const c = S.clients.find(cl => cl.name === x.client); to = c && c.email || ''; ref = 'Proposal ' + x.client;
@@ -3404,7 +3405,7 @@ function buildMail(o){
 }
 function mailCompose(o){
   o = o || {tpl:'blank'}; ui.mailCtx = o; const b = buildMail(o);
-  const ctxSel = o.tpl === 'invoice' || o.tpl === 'reminder' ? `<div class="field"><label for="ml-ref">Invoice</label><select id="ml-ref" data-k="inv">${S.invoices.filter(i => i.status !== 'Draft').sort((a,c) => c.issued.localeCompare(a.issued)).map(i => `<option value="${i.id}" ${i.id === o.inv ? 'selected' : ''}>${esc(i.no)} · ${esc(client(i.clientId).name)} · ${effInv(i)}</option>`).join('')}</select></div>`
+  const ctxSel = o.tpl === 'invoice' || o.tpl === 'reminder' ? `<div class="field"><label for="ml-ref">Invoice</label><select id="ml-ref" data-k="inv">${S.invoices.filter(i => i.status !== 'Draft').sort((a,c) => c.issued.localeCompare(a.issued)).map(i => `<option value="${i.id}" ${i.id === o.inv ? 'selected' : ''}>${esc(invNoTxt(i))} · ${esc(client(i.clientId).name)} · ${effInv(i)}</option>`).join('')}</select></div>`
     : o.tpl === 'proposal' ? `<div class="field"><label for="ml-ref">Proposal</label><select id="ml-ref" data-k="prop">${PROP.props.length ? PROP.props.map(x => `<option value="${x.id}" ${x.id === o.prop ? 'selected' : ''}>${esc(x.client)} · ${fDate(x.date)}</option>`).join('') : '<option value="">Belum ada proposal</option>'}</select></div>`
     : o.tpl === 'report' ? `<div class="field"><label for="ml-ref">Perkara</label><select id="ml-ref" data-k="matter">${myMatters().filter(m => m.status !== 'Selesai').map(m => `<option value="${m.id}" ${m.id === o.matter ? 'selected' : ''}>${esc(m.title)}</option>`).join('')}</select></div>` : '';
   const needPdf = o.tpl === 'invoice' || o.tpl === 'report';
@@ -3673,7 +3674,7 @@ const wKv = (doc, y, rows) => { doc.autoTable({...WTBL(), alternateRowStyles:{},
 const NW = (o = {}) => ({cellWidth:'wrap', ...o});
 const NWR = (o = {}) => NW({halign:'right', ...o});
 const INVC = {0:NW({fontSize:7.4}), 1:{cellWidth:30, fontStyle:'bold', textColor:NAVY}, 3:NW(), 4:NWR(), 5:{cellWidth:25}};
-const invRow = i => [i.no, client(i.clientId).name, (i.matterId ? matter(i.matterId)?.title + ' - ' : '') + (i.basis || ''), `${fDate(i.issued)}\n${fDate(i.due)}`, rp(i.amount)];
+const invRow = i => [invNoTxt(i), client(i.clientId).name, (i.matterId ? matter(i.matterId)?.title + ' - ' : '') + (i.basis || ''), `${fDate(i.issued)}\n${fDate(i.due)}`, rp(i.amount)];
 const nextEvent = m => S.events.filter(e => e.matterId === m.id && e.date >= TODAY).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')))[0] || null;
 /* Langkah dan agenda selanjutnya digabung menjadi satu */
 function nextPlan(m){
@@ -3708,7 +3709,7 @@ function weekExtra(x){
   const notes = [];
   x.lateSteps.forEach(m => { const l = latest(m); notes.push(['Perkara', m.title, `Langkah "${l.next}" melewati target ${fDate(l.nextDate)} (${-daysFrom(l.nextDate)} hari).`, user(m.picMain)?.short || '-']); });
   x.stale.forEach(m => { const l = latest(m); notes.push(['Perkara', m.title, l ? `Belum ada catatan baru sejak ${fDate(l.date)}.` : 'Belum ada catatan penanganan.', user(m.picMain)?.short || '-']); });
-  x.overdue.forEach(i => notes.push(['Tagihan', `${i.no} - ${client(i.clientId).name}`, `${rp(i.amount)} lewat jatuh tempo ${-daysFrom(i.due)} hari. Perlu ditagih ulang.`, 'Managing Associate']));
+  x.overdue.forEach(i => notes.push(['Tagihan', `${invNoTxt(i)} - ${client(i.clientId).name}`, `${rp(i.amount)} lewat jatuh tempo ${-daysFrom(i.due)} hari. Perlu ditagih ulang.`, 'Managing Associate']));
   lateTasks.forEach(t => notes.push(['Tugas', t.title, `Tenggat ${fDate(t.due)} terlewat ${-daysFrom(t.due)} hari.`, user(t.assignee)?.short || '-']));
   ending.forEach(c => notes.push(['Retainer', c.name, `Kontrak berakhir ${fDate(c.retainer.end)}. Siapkan pembaruan kontrak.`, 'Managing Associate']));
   over.forEach(q => notes.push(['Kuota', `${q.c.name} - ${q.sv.name}`, `Terpakai ${q.u} dari kuota ${q.sv.quota} ${q.sv.unit}. Kelebihan dapat ditagihkan.`, 'Managing Associate']));
@@ -4166,7 +4167,7 @@ function readPay(f, d, old){
 function retTermsBox(c){
   const r = c.retainer; if (!payTerm(r)) return '';
   const rows = (r.terms || []).map((t, k) => { const i = termInv(t); const st = i ? (i.status === 'Lunas' ? 'Lunas' : 'Ditagih') : 'Belum ditagih'; const late = !i && t.date && t.date < TODAY;
-    return `<div class="li"><div class="li-main"><div class="li-title">${k + 1}. ${esc(t.name)}</div><div class="li-sub"><span class="num">${rp(t.amount)}</span>${t.date ? `<span class="${late ? 't-bad' : ''}">Target ${fDate(t.date)}</span>` : ''}${i ? `<span class="mono">${esc(i.no)}</span>` : ''}</div></div><div class="li-side">${pill(st === 'Belum ditagih' ? 'Draf' : st === 'Ditagih' ? 'Terkirim' : 'Lunas').replace(/>[^<]*</, `>${st}<`)}${!i && me.role === 'ma' ? btn(ic('receipt') + 'Tagih', 'retTermBill', {c:c.id, t:t.id}, 'ghost') + btn(ic('check') + 'Sudah dibayar', 'payMark', {c:c.id, t:t.id}, 'ghost') : ''}${i && i.status === 'Terkirim' && me.role !== 'associate' ? btn(ic('check') + 'Tandai dibayar', 'payMark', {inv:i.id}, 'ghost') : ''}${i && i.status === 'Lunas' && i.paidOn ? `<span class="sub">Dibayar ${fDate(i.paidOn)}</span>` : ''}</div></div>`; }).join('');
+    return `<div class="li"><div class="li-main"><div class="li-title">${k + 1}. ${esc(t.name)}</div><div class="li-sub"><span class="num">${rp(t.amount)}</span>${t.date ? `<span class="${late ? 't-bad' : ''}">Target ${fDate(t.date)}</span>` : ''}${i ? `<span class="mono">${esc(invNoTxt(i))}</span>` : ''}</div></div><div class="li-side">${pill(st === 'Belum ditagih' ? 'Draf' : st === 'Ditagih' ? 'Terkirim' : 'Lunas').replace(/>[^<]*</, `>${st}<`)}${!i && me.role === 'ma' ? btn(ic('receipt') + 'Tagih', 'retTermBill', {c:c.id, t:t.id}, 'ghost') + btn(ic('check') + 'Sudah dibayar', 'payMark', {c:c.id, t:t.id}, 'ghost') : ''}${i && i.status === 'Terkirim' && me.role !== 'associate' ? btn(ic('check') + 'Tandai dibayar', 'payMark', {inv:i.id}, 'ghost') : ''}${i && i.status === 'Lunas' && i.paidOn ? `<span class="sub">Dibayar ${fDate(i.paidOn)}</span>` : ''}</div></div>`; }).join('');
   const billed = sum((r.terms || []).map(termInv).filter(Boolean), i => i.amount);
   return `<div class="section-t">Jadwal termin pembayaran <span class="sub" style="font-weight:500">· ditagih ${rpS(billed)} dari ${rpS(r.fee)}</span></div><div class="boxed"><div class="list">${rows || empty('Belum ada termin.')}</div></div>`;
 }
@@ -4263,7 +4264,7 @@ function tiRow(k){
   return `<div class="ti-row"><div class="ti-head"><span class="ti-no">Tagihan ${k}</span><button type="button" class="btn sm" data-act="rmTi" aria-label="Hapus baris">${ic('trash')}</button></div>
     <div class="field ti-wide"><label>Klien</label><select class="ti-c">${S.clients.map(c => `<option value="${c.id}">${esc(c.name)} · ${c.engagement}</option>`).join('')}</select></div>
     <div class="field ti-wide"><label>Perkara (opsional)</label><select class="ti-m">${tiMatterOpts(cid)}</select></div>
-    <div class="field"><label>Nomor invoice</label><input class="ti-no-inv mono" placeholder="mis. INV/BHP/2025/11/0012"></div>
+    <div class="field"><label>Nomor invoice (opsional)</label><input class="ti-no-inv mono" placeholder="mis. INV/BHP/2025/11/0012"></div>
     <div class="field"><label>Dasar tagihan</label><select class="ti-b">${['Fee perkara','Retainer bulanan','Retainer termin','Success fee','Biaya lain-lain'].map(b => `<option>${b}</option>`).join('')}</select></div>
     <div class="field"><label>Tanggal issue</label><input class="ti-i" type="date" max="${TODAY}"></div>
     <div class="field"><label>Jatuh tempo</label><input class="ti-d" type="date"></div>
@@ -4290,18 +4291,29 @@ document.addEventListener('change', e => { const el = e.target; const r = el.clo
 function payForm(d){
   let inv = null, term = null, m = null, c = null, label = '', amount = 0;
   if (d.inv) { inv = S.invoices.find(x => x.id === d.inv); c = client(inv.clientId); amount = inv.amount;
-    label = `${inv.no} · ${c.name}${inv.matterId ? ' · ' + (matter(inv.matterId)?.title || '') : ''}`; }
+    label = `${invNoTxt(inv)} · ${c.name}${inv.matterId ? ' · ' + (matter(inv.matterId)?.title || '') : ''}`; }
   else if (d.m) { m = matter(d.m); term = m.fee.terms.find(t => t.id === d.t); c = client(m.clientId); amount = term.amount; label = `${m.title} · ${termLabel(m, term)}`; }
   else { c = client(d.c); term = (c.retainer.terms || []).find(t => t.id === d.t); amount = term.amount; label = `${c.name} · Retainer ${term.name}`; }
   const minD = inv ? inv.issued : '';
   openModal('Tandai fee sudah dibayar', `<form class="form" data-form="savePay" data-inv="${inv ? inv.id : ''}" data-m="${m ? m.id : ''}" data-c="${!m && !inv ? c.id : ''}" data-t="${term ? term.id : ''}">
     <div class="note"><b>${esc(label)}</b><br>Jumlah: <b class="num">${rp(amount)}</b>${inv ? ` · jatuh tempo ${fDate(inv.due)}` : ''}</div>
-    ${inv ? '' : `<div class="note">Termin ini belum punya invoice di sistem. Saat disimpan, tagihannya otomatis dicatat <b>Lunas</b> dengan nomor invoice di bawah (misalnya invoice yang sudah diterbitkan di luar sistem).</div>
-    <div class="field"><label for="pay-no">Nomor invoice</label><input id="pay-no" name="no" class="mono" required value="${esc(nextInvNo())}"></div>`}
+    ${inv ? '' : `<div class="note">Termin ini belum punya invoice di sistem. Saat disimpan, pembayarannya otomatis dicatat <b>Lunas</b>. Nomor invoice boleh diisi sekarang atau nanti.</div>
+    <div class="field"><label for="pay-no">Nomor invoice <span class="sub">(opsional)</span></label><input id="pay-no" name="no" class="mono" placeholder="mis. ${esc(nextInvNo())}"><span class="hint">Boleh dikosongkan dan diisi kemudian lewat tombol Ubah.</span></div>`}
     <div class="form-row"><div class="field"><label for="pay-date">Tanggal dibayar</label><input id="pay-date" name="paidOn" type="date" required value="${TODAY}" max="${TODAY}" ${minD ? `min="${minD}"` : ''}></div>
     <div class="field"><label for="pay-amt">Jumlah diterima (Rp)</label><input id="pay-amt" name="amount" type="number" min="0" step="any" required value="${amount}"><span class="hint">Ubah bila jumlah yang diterima berbeda (mis. dipotong PPh).</span></div></div>
     <div class="field"><label for="pay-note">Keterangan (opsional)</label><input id="pay-note" name="note" placeholder="mis. transfer BCA, potong PPh 23"></div>
     ${foot('Tandai sudah dibayar')}</form>`);
+}
+function paidEditForm(i){
+  const c = client(i.clientId);
+  openModal('Ubah tagihan lunas', `<form class="form" data-form="savePaidEdit" data-id="${i.id}">
+    <div class="note"><b>${esc(c.name)}</b>${i.matterId ? ' · ' + esc(matter(i.matterId)?.title || '') : ''} · ${esc(i.basis || '')}</div>
+    <div class="field"><label for="pe-no">Nomor invoice <span class="sub">(opsional)</span></label><input id="pe-no" name="no" class="mono" value="${esc(i.no || '')}" placeholder="mis. ${esc(nextInvNo())}"><span class="hint">Boleh dikosongkan; perubahan tetap tersimpan.</span></div>
+    <div class="form-row"><div class="field"><label for="pe-issue">Tanggal issue invoice</label><input id="pe-issue" name="issued" type="date" required value="${i.issued}" max="${TODAY}"></div>
+    <div class="field"><label for="pe-paid">Tanggal dibayar</label><input id="pe-paid" name="paidOn" type="date" required value="${i.paidOn || TODAY}" max="${TODAY}"></div></div>
+    <div class="form-row"><div class="field"><label for="pe-amt">Jumlah diterima (Rp)</label><input id="pe-amt" name="amount" type="number" min="0" step="any" required value="${i.amount}"></div>
+    <div class="field"><label for="pe-note">Keterangan (opsional)</label><input id="pe-note" name="note" value="${esc(i.payNote || i.note || '')}" placeholder="mis. transfer BCA"></div></div>
+    ${foot('Simpan perubahan')}</form>`);
 }
 const daysBetween = (a,b) => Math.round((parse(b) - parse(a)) / 864e5);
 
@@ -4623,6 +4635,19 @@ const FORMS = {
     S.clients.push({id:uid('c'), since:TODAY, ...data});
     logAct(`menambahkan klien ${data.name} (${data.engagement})`); done('Klien ditambahkan');
   },
+  savePaidEdit(d, f){
+    const i = S.invoices.find(x => x.id === f.dataset.id); const no = (d.no || '').trim(); const amt = Math.round(parseFloat(d.amount));
+    if (no && S.invoices.some(x => x.id !== i.id && (x.no || '').toLowerCase() === no.toLowerCase())) { toast(`Nomor invoice ${no} sudah dipakai tagihan lain.`); return; }
+    if (!d.issued || !d.paidOn) { toast('Isi tanggal issue dan tanggal dibayar.'); return; }
+    if (d.paidOn < d.issued) { toast('Tanggal dibayar tidak boleh sebelum tanggal issue.'); return; }
+    if (d.paidOn > TODAY || d.issued > TODAY) { toast('Tanggal tidak boleh setelah hari ini.'); return; }
+    if (!(amt > 0)) { toast('Jumlah harus lebih dari 0.'); return; }
+    const old = invNoTxt(i);
+    if (no && !i.no && no === nextInvNo()) S.invSeq++;
+    Object.assign(i, {no, issued:d.issued, paidOn:d.paidOn, amount:amt, payNote:(d.note || '').trim()}); if (i.due < i.issued) i.due = i.issued;
+    logAct(`mengubah tagihan lunas ${old}${no && no !== old ? ' menjadi ' + no : ''} (${client(i.clientId).name})`, {view:'billing', kind:'invoice'});
+    done('Tagihan lunas diperbarui');
+  },
   payUndoOk(d, f){ ACTS.payUndoDo(f.dataset.id); },
   savePay(d, f){
     const pd = d.paidOn; const amt = Math.round(parseFloat(d.amount)); const note = (d.note || '').trim();
@@ -4634,8 +4659,8 @@ const FORMS = {
       if (amt !== inv.amount) inv.billedAmount = inv.billedAmount || inv.amount;
       Object.assign(inv, {status:'Lunas', paidOn:pd, amount:amt, payNote:note, paidBy:me.id});
     } else {
-      const no = (d.no || '').trim(); if (!no) { toast('Isi nomor invoice.'); return; }
-      if (S.invoices.some(i => i.no.toLowerCase() === no.toLowerCase())) { toast(`Nomor invoice ${no} sudah dipakai.`); return; }
+      const no = (d.no || '').trim();
+      if (no && S.invoices.some(i => (i.no || '').toLowerCase() === no.toLowerCase())) { toast(`Nomor invoice ${no} sudah dipakai.`); return; }
       const tid = f.dataset.t; if (S.invoices.some(i => i.termId === tid)) { toast('Termin ini sudah memiliki tagihan.'); return; }
       const m = f.dataset.m ? matter(f.dataset.m) : null; const cid = m ? m.clientId : f.dataset.c;
       if (no === nextInvNo()) S.invSeq++;
@@ -4643,8 +4668,8 @@ const FORMS = {
       S.invoices.push(inv);
     }
     const c = client(inv.clientId);
-    logAct(`menandai fee ${inv.no} (${c.name}) sudah dibayar ${rpS(amt)} pada ${fDate(pd)}`, {view:'billing', kind:'invoice', m:inv.matterId || undefined});
-    done(`Pembayaran ${inv.no} dicatat lunas`);
+    logAct(`menandai fee ${invNoTxt(inv)} (${c.name}) sudah dibayar ${rpS(amt)} pada ${fDate(pd)}`, {view:'billing', kind:'invoice', m:inv.matterId || undefined});
+    done(`Pembayaran ${invNoTxt(inv)} dicatat lunas`);
   },
   saveLegacyInv(d, f){
     const rows = [...f.querySelectorAll('.ti-row')]; const out = []; const seen = new Set();
@@ -4652,9 +4677,8 @@ const FORMS = {
       const no = q('.ti-no-inv'), issued = q('.ti-i'), amt = Math.round(parseFloat(q('.ti-a'))), st = q('.ti-s');
       let due = q('.ti-d'), paid = q('.ti-p');
       if (!no && !issued && !q('.ti-a')) continue;
-      if (!no) { toast(n + 'isi nomor invoice.'); return; }
-      if (seen.has(no.toLowerCase()) || S.invoices.some(i => i.no.toLowerCase() === no.toLowerCase())) { toast(n + `nomor invoice ${no} sudah ada.`); return; }
-      seen.add(no.toLowerCase());
+      if (no && (seen.has(no.toLowerCase()) || S.invoices.some(i => (i.no || '').toLowerCase() === no.toLowerCase()))) { toast(n + `nomor invoice ${no} sudah ada.`); return; }
+      if (no) seen.add(no.toLowerCase());
       if (!issued) { toast(n + 'isi tanggal issue.'); return; }
       if (issued > TODAY) { toast(n + 'tanggal issue tidak boleh setelah hari ini.'); return; }
       if (!due) due = addDays(issued, 30);
@@ -4672,7 +4696,7 @@ const FORMS = {
   saveInvoice(d, f){
     const no = d.no.trim(); const id = f.dataset.id;
     if (!no) { toast('Isi nomor invoice.'); return; }
-    if (S.invoices.some(i => i.no.toLowerCase() === no.toLowerCase() && i.id !== id)) { toast(`Nomor invoice ${no} sudah dipakai.`); return; }
+    if (S.invoices.some(i => (i.no || '').toLowerCase() === no.toLowerCase() && i.id !== id)) { toast(`Nomor invoice ${no} sudah dipakai.`); return; }
     if (!d.issued || !d.due) { toast('Isi tanggal issue dan jatuh tempo.'); return; }
     if (d.due < d.issued) { toast('Tanggal jatuh tempo tidak boleh sebelum tanggal issue.'); return; }
     const amt = Math.round(parseFloat(d.amount));
@@ -4770,7 +4794,7 @@ const ACTS = {
   calToday(){ ui.calMonth = null; ui.calSel = TODAY; render(); },
   invSet(d){ const i = S.invoices.find(x => x.id === d.id); i.status = d.s; if (d.s === 'Lunas') i.paidOn = TODAY;
     const msg = {Terkirim:'menyetujui dan mengirim tagihan', Lunas:'mencatat pembayaran tagihan', Draft:'mengembalikan tagihan', 'Menunggu Persetujuan':'mengajukan tagihan'}[d.s];
-    logAct(`${msg} ${i.no} (${client(i.clientId).name})`, {view:'billing', kind:'invoice', to:d.s === 'Menunggu Persetujuan' ? S.users.filter(u => u.active && u.role === 'mp').map(u => u.id) : (d.s === 'Terkirim' || d.s === 'Draft') && me.role === 'mp' ? S.users.filter(u => u.active && u.role === 'ma').map(u => u.id) : []}); save(); render();
+    logAct(`${msg} ${invNoTxt(i)} (${client(i.clientId).name})`, {view:'billing', kind:'invoice', to:d.s === 'Menunggu Persetujuan' ? S.users.filter(u => u.active && u.role === 'mp').map(u => u.id) : (d.s === 'Terkirim' || d.s === 'Draft') && me.role === 'mp' ? S.users.filter(u => u.active && u.role === 'ma').map(u => u.id) : []}); save(); render();
     toast({Terkirim:'Tagihan disetujui dan ditandai terkirim', Lunas:'Pembayaran dicatat', Draft:'Tagihan dikembalikan ke draf', 'Menunggu Persetujuan':'Tagihan diajukan ke Managing Partner'}[d.s]); },
   toggleUser(d){ const u = user(d.id); u.active = !u.active; logAct(`${u.active ? 'mengaktifkan' : 'menonaktifkan'} akun ${u.short}`); save(); render(); toast(`Akun ${u.short} ${u.active ? 'diaktifkan' : 'dinonaktifkan'}`); },
   doReset(){ S = seed(); save(); const keep = S.users.find(u => u.id === me.id); me = keep || null; if (!me) store.del(SKEY); closeModal(); render(); toast('Data demo dikembalikan'); },
@@ -4961,12 +4985,13 @@ const ACTS = {
   rmSvc(d, el){ el.closest('.svc-row').remove(); },
   legacyInv(){ legacyInvForm(); },
   payMark(d){ payForm(d); },
+  paidEdit(d){ paidEditForm(S.invoices.find(x => x.id === d.id)); },
   payUndo(d){ const i = S.invoices.find(x => x.id === d.id);
-    openModal('Batalkan tanda lunas?', `<form class="form" data-form="payUndoOk" data-id="${i.id}"><p>Tagihan <b>${esc(i.no)}</b> (${esc(client(i.clientId).name)}) akan kembali berstatus <b>${i.direct ? 'belum ditagih (catatan pembayaran dihapus)' : 'Terkirim / belum dibayar'}</b>, dan tanggal pembayaran ${i.paidOn ? fDate(i.paidOn) : ''} dihapus.</p>${foot('Batalkan tanda lunas')}</form>`); },
+    openModal('Batalkan tanda lunas?', `<form class="form" data-form="payUndoOk" data-id="${i.id}"><p>Tagihan <b>${esc(invNoTxt(i))}</b> (${esc(client(i.clientId).name)}) akan kembali berstatus <b>${i.direct ? 'belum ditagih (catatan pembayaran dihapus)' : 'Terkirim / belum dibayar'}</b>, dan tanggal pembayaran ${i.paidOn ? fDate(i.paidOn) : ''} dihapus.</p>${foot('Batalkan tanda lunas')}</form>`); },
   payUndoDo(id){ const i = S.invoices.find(x => x.id === id);
-    if (i.direct) { S.invoices = S.invoices.filter(x => x.id !== id); logAct(`membatalkan tanda lunas ${i.no} (${client(i.clientId).name}); termin kembali belum dibayar`, {view:'billing', kind:'invoice'}); done('Tanda lunas dibatalkan'); return; }
+    if (i.direct) { S.invoices = S.invoices.filter(x => x.id !== id); logAct(`membatalkan tanda lunas ${invNoTxt(i)} (${client(i.clientId).name}); termin kembali belum dibayar`, {view:'billing', kind:'invoice'}); done('Tanda lunas dibatalkan'); return; }
     i.status = 'Terkirim'; delete i.paidOn; delete i.payNote; delete i.paidBy; if (i.billedAmount) { i.amount = i.billedAmount; delete i.billedAmount; }
-    logAct(`membatalkan tanda lunas tagihan ${i.no} (${client(i.clientId).name})`, {view:'billing', kind:'invoice'}); done('Tanda lunas dibatalkan'); },
+    logAct(`membatalkan tanda lunas tagihan ${invNoTxt(i)} (${client(i.clientId).name})`, {view:'billing', kind:'invoice'}); done('Tanda lunas dibatalkan'); },
   addTi(){ const box = document.getElementById('ti-rows'); box.insertAdjacentHTML('beforeend', tiRow(box.children.length + 1)); box.lastElementChild.querySelector('.ti-no-inv').focus(); },
   rmTi(d, el){ const box = document.getElementById('ti-rows'); if (box.children.length === 1) { toast('Minimal satu baris tagihan.'); return; } el.closest('.ti-row').remove(); tiRenumber(); },
   addTrm(){ const box = document.getElementById('trm-rows'); box.insertAdjacentHTML('beforeend', trmRow({name:`Termin ${box.children.length + 1}`, amount:'', date:''})); box.lastElementChild.querySelector('.trm-amt').focus(); trmSum(); },
