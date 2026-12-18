@@ -1064,7 +1064,7 @@ const client = id => S.clients.find(c => c.id === id) || {name:'-'};
 /* kunci nama klien: abaikan huruf besar/kecil, tanda baca, PT/CV/Tbk/Co. Ltd, sapaan */
 const nameKey = n => { const raw = String(n || '').toLowerCase(); const k = raw.replace(/&/g, ' dan ').replace(/[.,()'"’`\-\/]/g, ' ').replace(/\b(pt|cv|tbk|persero|co|ltd|limited|inc|llp|corp|corporation|company|the|mr|mrs|ms|bapak|bpk|ibu|bu|pak|tuan|nyonya)\b/g, ' ').replace(/\s+/g, ''); return k || raw.replace(/\s+/g, ''); };
 const sameName = (a, b) => nameKey(a) === nameKey(b);
-const clientByName = n => S.clients.find(c => sameName(c.name, n));
+const clientByName = n => S.clients.find(c => sameName(c.name, n)) || S.clients.find(c => (c.aliases || []).some(a => sameName(a, n)));
 const initials = u => u ? u.short.split(' ').map(w => w[0]).slice(0,2).join('').toUpperCase() : '?';
 let me = null;
 { const sid = store.get(SKEY); me = S.users.find(u => u.id === sid && u.active) || null; }
@@ -2929,6 +2929,7 @@ async function xiLoadFile(file){
   if (file.size > 8 * 1024 * 1024) { toast('File terlalu besar (maksimal 8 MB).'); return; }
   let X; try { X = await loadXlsx(); } catch (e) { toast('Pembaca Excel gagal dimuat. Periksa koneksi internet lalu coba lagi.'); return; }
   let wb; try { wb = X.read(await file.arrayBuffer(), {type:'array', cellDates:true}); } catch (e) { toast('File tidak bisa dibaca. Simpan sebagai .xlsx atau .csv lalu coba lagi.'); return; }
+  if (wb.SheetNames.some(n => { if (/cover/i.test(n)) return false; const rows = X.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:''}); return lmHead(rows, ['klien','status_pembayaran']) >= 0 || lmHead(rows, ['nama_klien','tanggal_kirim_proposal']) >= 0; })) { lmLoad(X, wb, file.name); return; }
   const sheets = {}, rekap = [];
   wb.SheetNames.forEach(n => { const rows = X.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:''}); if (!rows.length) return;
     const hi = rows.slice(0, 15).findIndex(r => { const h = r.map(xiKey); return h.some(k => ['no._invoice','no_invoice'].includes(k)) && h.includes('total_invoice'); });
@@ -2959,7 +2960,7 @@ function xiBody(){
   const nK = XI.klien.filter(x => !x.errs.length && !x.skip).length, nP = XI.perkara.filter(g => !g.errs.length).length, nT = XI.tagihan.filter(x => !x.errs.length).length;
   const total = nK + nP + nT;
   return `<div class="form">
-    <div class="callout">${ic('info')}<div>Pindahkan data lama dari Excel ke Lawyer Desk sekaligus: <b>klien</b>, <b>perkara terdahulu</b> beserta riwayat penanganannya, dan <b>tagihan terdahulu</b> (sudah dibayar maupun belum). Unduh template, isi sheet yang diperlukan saja (sheet lain boleh dibiarkan kosong), lalu pilih file-nya. Baris contoh yang diawali "(Contoh)" otomatis diabaikan. File <b>Rekap Invoice</b> firma (sheet BHP dan BHP-NL dengan kolom No. Invoice, DPP Invoice, Pot PPh 23, Total Invoice, Total Piutang, Tgl. Pembayaran) juga bisa langsung dipilih tanpa diubah.</div></div>
+    <div class="callout">${ic('info')}<div>File <b>Laporan Mingguan</b> firma (sheet List Klien, List Klien &amp; Invoice Tertagih, Calon Klien) juga bisa langsung dipilih: sistem mengenalinya dan menampilkan langkah sinkronisasi nama klien. Atau pindahkan data lama dengan template: <b>klien</b>, <b>perkara terdahulu</b> beserta riwayat penanganannya, dan <b>tagihan terdahulu</b> (sudah dibayar maupun belum). Unduh template, isi sheet yang diperlukan saja (sheet lain boleh dibiarkan kosong), lalu pilih file-nya. Baris contoh yang diawali "(Contoh)" otomatis diabaikan. File <b>Rekap Invoice</b> firma (sheet BHP dan BHP-NL dengan kolom No. Invoice, DPP Invoice, Pot PPh 23, Total Invoice, Total Piutang, Tgl. Pembayaran) juga bisa langsung dipilih tanpa diubah.</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${btn(ic('download') + 'Unduh template Excel', 'xiTemplate')}<label class="btn sm primary" for="xi-file">${ic('upload')}Pilih file Excel</label><input type="file" id="xi-file" accept=".xlsx,.xls,.csv" hidden>${XI.name ? `<span class="sub">${esc(XI.name)}</span>` : ''}</div>
     <details class="sub"><summary>Keterangan kolom</summary><div style="line-height:1.7;margin-top:6px">
       <b>Sheet Klien</b>: nama_klien (wajib), kategori (Retainer / Case per Case), jenis_klien (Korporasi / Perorangan), industri, pic_klien, email_klien, klien_sejak. Untuk retainer: skema_pembayaran (Per bulan / Per termin), fee_retainer (per bulan, atau nilai kontrak bila termin), kontrak_mulai, kontrak_berakhir. Klien yang sudah ada di sistem dilewati.<br>
@@ -3116,6 +3117,286 @@ function xiRun(){
   XI.klien = []; XI.perkara = []; XI.tagihan = []; XI.name = ''; XI.perkaraErr = '';
   if (syncScan().total) setTimeout(() => toast('Ada data yang belum sinkron. Buka Klien → Sinkronisasi data untuk merapikannya.'), 2600);
   done(`Berhasil diimpor: ${parts}${autoC ? ` (${autoC} klien baru dari sheet Tagihan)` : ''}${mode === 'propose' && pOk.length ? '. Usulan PIC menunggu persetujuan Managing Partner' : ''}.`);
+}
+/* ---- Impor file Laporan Mingguan firma: List Klien, List Klien & Invoice Tertagih, Calon Klien (proposal) ---- */
+const LM = {name:'', groups:[], props:[], skipped:[], loaded:false};
+const lmTxt = v => v instanceof Date ? xiDate(v) : String(v == null ? '' : v).replace(/\s+/g, ' ').trim();
+const LM_BLN = {...BULAN_NO, ags:8, agst:8, sept:9, okt:10, nop:11, des:12};
+function lmDate(v){
+  if (v instanceof Date || typeof v === 'number') return xiDate(v);
+  const s = String(v || '').replace(/\(.*?\)/g, ' ').split(/\n|\s\/\s?/)[0].replace(/\s+/g, ' ').trim(); if (!s || s === '-') return '';
+  let m = s.match(/^(\d{1,2})[-\s.]([A-Za-z]+)\.?[-\s.]?(\d{2}|\d{4})$/);
+  if (m) { const mo = LM_BLN[m[2].toLowerCase()]; if (!mo) return 'x'; const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${pad(mo)}-${pad(+m[1])}`; }
+  m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2}|\d{4})$/);
+  if (m) { let a = +m[1], b = +m[2]; const y = m[3].length === 2 ? '20' + m[3] : m[3]; if (b > 12 && a <= 12) [a, b] = [b, a]; if (b > 12 || !a || !b) return 'x'; return `${y}-${pad(b)}-${pad(a)}`; }
+  return legDate(s);
+}
+const lmOk = d => legValid(d || '');
+function lmMoney(label){
+  const t = String(label || ''); const m = t.match(/\b(rp|rmb|usd|sgd)\.?\s*([\d][\d.,]*)/i);
+  if (!m) return {cur:'', amt:NaN, label:t.trim()};
+  const cur = m[1].toUpperCase() === 'RP' ? 'IDR' : m[1].toUpperCase(); const n = m[2].replace(/[.,-]+$/, '');
+  const lab = t.slice(0, m.index).replace(/[\s\/:-]+$/, '').trim();
+  if (/^\d{1,3}([.,]\d{3})+$/.test(n)) return {cur, amt:+n.replace(/[.,]/g, ''), label:lab};
+  if (/^\d+$/.test(n)) return {cur, amt:+n, label:lab};
+  return {cur, amt:NaN, label:lab, raw:m[0].trim()};
+}
+const lmKey = n => nameKey(n).replace(/grup/g, 'group');
+function lmLev(a, b){ const v = Array.from({length:b.length + 1}, (_, k) => k);
+  for (let i = 1; i <= a.length; i++) { let prev = v[0]; v[0] = i; for (let j = 1; j <= b.length; j++) { const t = v[j]; v[j] = Math.min(v[j] + 1, v[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } }
+  return v[b.length]; }
+function lmSim(a, b){
+  if (!a || !b) return 0; if (a === b) return 1;
+  const [s, l] = a.length <= b.length ? [a, b] : [b, a];
+  if (s.length >= 6 && l.startsWith(s)) { const rest = l.slice(s.length); return /^(indonesia|group|international|internasional|engineering|materials?|persero)$/.test(rest) || rest.length <= 4 ? .92 : .75; }
+  if (s.length >= 8 && Math.abs(a.length - b.length) <= 2) { const d = lmLev(a, b); if (d <= 1) return .93; if (d <= 2 && s.length >= 12) return .9; }
+  return 0;
+}
+const LM_PERSON = /^(ibu|bu|bapak|bpk|pak|mr|mrs|ms|miss|tuan|nyonya|pic)\b/i;
+function lmSplit(raw){
+  const s = String(raw || '').replace(/\s+/g, ' ').trim();
+  const al = [...s.matchAll(/\(([^)]*)\)/g)].map(m => m[1].replace(/["“”']/g, '').trim()).filter(Boolean);
+  let main = s.replace(/\([^)]*\)/g, ' ').split(/\s\/\s?/)[0].replace(/\s+/g, ' ').trim().replace(/[,;]$/, '');
+  if (!main) main = al[0] || s;
+  const keys = [lmKey(main), ...al.filter(a => !LM_PERSON.test(a) && a.length >= 3).map(lmKey)].filter(k => k && k.length >= 3);
+  return {main, keys:[...new Set(keys)], raw:s};
+}
+const LM_ACR = new Set(['PN','PHI','LP','PMH','SHGB','PMJ','HAKI','HKI','BPJS','JV','EGMS','BANI','KEK','BPN','PT','CV','LO','LDD','UMP','RMB','CCFG','DKP','KBS','BCM','MKON']);
+const LM_SMALL = new Set(['di','dan','atas','ke','dari','untuk','pada','dengan','of','and','the','to','in','for','on','at','by']);
+function lmTitle(s){
+  s = String(s || '').replace(/\s+/g, ' ').trim(); if (/[a-z]/.test(s)) return s;
+  return s.split(' ').map((w, k) => { const W = w.toUpperCase(), bare = W.replace(/[^A-Z]/g, '');
+    if (LM_ACR.has(bare)) return W; const lo = w.toLowerCase(); if (k && LM_SMALL.has(lo)) return lo; return lo.replace(/^([("'“]*)(\p{L})/u, (m, p, c) => p + c.toUpperCase()); }).join(' ');
+}
+const lmTKey = s => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+function lmHead(rows, need){ return rows.slice(0, 20).findIndex(r => { const h = r.map(xiKey); return need.every(k => h.includes(k)); }); }
+function lmKlienSheet(rows){
+  const hi = lmHead(rows, ['nama_klien','kasus']); if (hi < 0) return [];
+  const h = rows[hi].map(xiKey), iC = h.indexOf('nama_klien'), iK = h.indexOf('kasus'); let cl = ''; const out = [];
+  rows.slice(hi + 1).forEach(r => { const c = lmTxt(r[iC]); if (c) cl = c; const raw = String(r[iK] == null ? '' : r[iK]); if (!cl || !raw.trim()) return;
+    const pm = raw.match(/jangka\s*waktu\s*:?\s*([^\n]+?)\s+[-–]\s+([^\n]+)/i);
+    raw.split(/\n\s*\n/).map(x => x.replace(/jangka\s*waktu[^\n]*/ig, '').replace(/\s+/g, ' ').trim()).filter(Boolean)
+      .forEach(kasus => out.push({client:cl, kasus, start:pm ? lmDate(pm[1]) : '', end:pm ? lmDate(pm[2]) : ''})); });
+  return out;
+}
+function lmInvSheet(rows){
+  const hi = lmHead(rows, ['klien','status_pembayaran']); if (hi < 0) return [];
+  const head = rows[hi].map(xiKey); const ix = k => head.indexOf(k);
+  const iC = ix('klien'), iK = ix('kasus'), iT = ix('total_tagihan'), iS = ix('status_pembayaran'), iI = ix('tanggal_tagih_invoice'), iD = ix('tanggal_jatuh_tempo'), iB = ix('tanggal_bayar'), iO = ix('kantor');
+  const pics = head.map((h, k) => h === 'pic' ? k : -1).filter(k => k >= 0);
+  let cl = '', ks = '', pic = [], kantor = ''; const out = [];
+  rows.slice(hi + 1).forEach((r, n) => {
+    const g = k => k >= 0 ? r[k] : '';
+    const c = lmTxt(g(iC)); if (c) { cl = c; ks = ''; pic = []; kantor = ''; }
+    const k2 = lmTxt(g(iK)); if (k2) ks = k2;
+    const p = pics.map(k => lmTxt(r[k])).filter(x => x && x !== '-'); if (p.length) pic = p;
+    const o = lmTxt(g(iO)); if (o) kantor = o;
+    const lab = lmTxt(g(iT)); if (!lab || !cl) return;
+    out.push({row:hi + n + 2, client:cl, kasus:ks, pics:pic.slice(), kantor, text:lab, status:lmTxt(g(iS)).toUpperCase(), issued:lmDate(g(iI)), due:lmDate(g(iD)), paid:lmDate(g(iB))});
+  });
+  return out;
+}
+function lmPropSheet(rows){
+  const hi = lmHead(rows, ['nama_klien','tanggal_kirim_proposal']); if (hi < 0) return [];
+  const head = rows[hi].map(xiKey); const ix = k => head.indexOf(k);
+  const iN = ix('no'), iC = ix('nama_klien'), iK = ix('keterangan'), iP = ix('pic'), iT = ix('total_tagihan'), iD = ix('tanggal_kirim_proposal'), iI = ix('intro');
+  const blocks = []; let cur = null;
+  rows.slice(hi + 1).forEach(r => {
+    const nm = lmTxt(r[iC]), no = r[iN];
+    if (nm && (typeof no === 'number' || /^\d+(\.0)?$/.test(lmTxt(no)))) { cur = {client:nm, pic:lmTxt(r[iP]), date:lmDate(r[iD]), intro:lmTxt(r[iI]), ket:[], fees:[], total:''}; blocks.push(cur); }
+    if (!cur) return;
+    const k = String(r[iK] == null ? '' : r[iK]); if (k.trim()) cur.ket.push(k);
+    const lab = lmTxt(r[iT]), val = iT >= 0 ? r[iT + 1] : '';
+    if (/^total agreement/i.test(lab)) { const rest = lab.replace(/^total agreement/i, '').trim(); cur.total = rest || lmTxt(val) || lmTxt(r[iT + 3]); }
+    else if (lab && !/^paraf$/i.test(lab)) cur.fees.push([lab, val]);
+  });
+  return blocks.map(b => {
+    const lines = b.ket.join('\n').split(/\n+/).map(x => x.replace(/^\s*pekerjaan\s*:?/i, '').replace(/^\s*\d+[.)]\s*/, '').replace(/\s+/g, ' ').trim()).filter(Boolean);
+    const services = [...new Set(lines.map(x => /^retainer( legal)? services?$/i.test(x) ? 'Retainer Legal Services' : lmTitle(x).slice(0, 120)))].slice(0, 10);
+    const fees = b.fees.filter(([l]) => !/travel/i.test(l)).map(([l, v]) => [l, typeof v === 'number' ? v : lmTxt(v)]).filter(([, v]) => v !== '' && v != null);
+    const tot = lmMoney(/rp/i.test(b.total) ? b.total : 'Rp ' + b.total);
+    const sumF = fees.filter(([l, v]) => typeof v === 'number' && !/package|success/i.test(l)).reduce((s, [, v]) => s + v, 0);
+    const fee = !isNaN(tot.amt) && tot.amt >= 1000 ? tot.amt : sumF;
+    const feeNote = [fees.map(([l, v]) => `${l}: ${typeof v === 'number' ? rp(v) : v}`).join('; '), b.total && isNaN(tot.amt) ? 'Total: ' + b.total : ''].filter(Boolean).join(' · ').slice(0, 400);
+    return {client:b.client, date:b.date, pic:b.pic.replace(/[\s/]+$/, ''), intro:b.intro, services:services.length ? services : ['Jasa hukum'], fee, feeNote};
+  });
+}
+function lmClassify(text, kasus){
+  if (/retainer/i.test(text) || /retainer/i.test(kasus)) return 'Retainer';
+  if (/success\s*fee/i.test(text)) return 'Success fee';
+  if (/travel|operasional|operational|koordinasi|coordination|akomodasi|accom+odation|deposit/i.test(text)) return 'Biaya lain-lain';
+  return 'Fee perkara';
+}
+function lmArea(t){
+  t = t.toLowerCase();
+  if (/merek|haki|hki|trademark/.test(t)) return 'HKI';
+  if (/phi\b|ketenagakerjaan|employment|tenaga kerja|ump/.test(t)) return 'Ketenagakerjaan';
+  if (/pkpu|pailit/.test(t)) return 'Kepailitan';
+  if (/gugatan|\bpn\b|pengadilan|pmh|wanprestasi|lawsuit|cerai|divorce|mediasi|polisi|polda|polres|\blp\b|pidana|imigrasi|somasi|eksekusi|sengketa/.test(t)) return 'Litigasi';
+  return 'Korporasi';
+}
+function lmUsers(list){
+  const out = [];
+  list.join(' / ').split(/[\/,&]| dan /i).map(x => x.trim().toLowerCase()).filter(Boolean).forEach(t => {
+    const u = S.users.find(u => u.active !== false && u.role !== 'mp' && [u.short, u.name].some(n => String(n || '').toLowerCase().split(/\s+/)[0] === t.split(/\s+/)[0]));
+    if (u && !out.includes(u.id)) out.push(u.id); });
+  return out;
+}
+const LM_STOP = new Set(['pt','cv','tbk','co','ltd','limited','the','and','dan','of','mr','mrs','ms','ibu','bapak','pak','bu']);
+const lmToks = n => new Set(String(n || '').toLowerCase().replace(/&/g, ' ').split(/[^a-z0-9]+/).filter(w => w.length > 1 && !LM_STOP.has(w)));
+function lmTokSim(a, b){ const A = lmToks(a), B = lmToks(b); if (!A.size || !B.size) return 0; const sh = [...A].filter(w => B.has(w)).length; const j = sh / (A.size + B.size - sh);
+  return j >= .8 && sh >= 3 ? .86 : j >= .5 && sh >= 2 ? .76 : 0; }
+function lmBestClient(keys, names){
+  let best = null, sc = 0;
+  S.clients.forEach(c => { [c.name, ...(c.aliases || [])].forEach(n => { const k = lmKey(n);
+    keys.forEach(a => { const s = lmSim(a, k); if (s > sc) { sc = s; best = c; } });
+    (names || []).forEach(a => { const s = lmTokSim(a, n); if (s > sc) { sc = s; best = c; } }); }); });
+  return {c:best, sc};
+}
+function lmBuild(klien, invs, props){
+  const groups = [];
+  const add = raw => { const sp = lmSplit(raw); let g = groups.find(g => g.keys.some(a => sp.keys.some(b => lmSim(a, b) >= .85)));
+    if (!g) { g = {id:'g' + groups.length, keys:[], variants:{}, kasus:new Map(), retRows:[], props:[], period:null}; groups.push(g); }
+    sp.keys.forEach(k => { if (!g.keys.includes(k)) g.keys.push(k); }); g.variants[sp.main] = (g.variants[sp.main] || 0) + 1; return g; };
+  const kas = (g, title) => { const t = lmTitle(title) || 'Jasa hukum'; const k = lmTKey(t); if (!g.kasus.has(k)) g.kasus.set(k, {title:t, rows:[], listed:false}); return g.kasus.get(k); };
+  klien.forEach(x => { const g = add(x.client);
+    if (/retainer/i.test(x.kasus)) { if (lmOk(x.start)) g.period = {start:x.start, end:lmOk(x.end) ? x.end : ''}; g.retListed = true; }
+    else kas(g, x.kasus).listed = true; });
+  invs.forEach(x => { const g = add(x.client); const m = lmMoney(x.text); const basis = lmClassify(x.text, x.kasus);
+    const r = {...x, ...m, basis, label:m.label || x.text};
+    if (basis === 'Retainer') g.retRows.push(r); else kas(g, x.kasus || 'Jasa hukum').rows.push(r); });
+  props.forEach(p => add(p.client).props.push(p));
+  const skipped = [];
+  groups.forEach(g => {
+    const vs = Object.entries(g.variants).sort((a, b) => b[1] - a[1]).map(([n]) => n);
+    const corp = vs.filter(n => /^(pt|cv)\b|co\.|ltd|limited|tbk|group|grup|corp/i.test(n)).sort((a, b) => b.length - a.length);
+    g.name = (corp[0] || vs[0]).replace(/\s+/g, ' ').trim(); g.names = vs;
+    const all = [...g.retRows, ...[...g.kasus.values()].flatMap(k => k.rows)];
+    all.forEach(r => {
+      r.errs = [];
+      if (r.cur && r.cur !== 'IDR') r.errs.push(`Mata uang ${r.cur} belum didukung, input manual`);
+      else if (isNaN(r.amt) || r.amt < 1000) r.errs.push(r.raw ? `Jumlah tidak terbaca (${r.raw})` : 'Jumlah tidak tercantum');
+      r.state = /^LUNAS/.test(r.status) ? 'Lunas' : /BELUM\s*LUNAS/.test(r.status) ? 'Terkirim' : /BELUM\s*DITAGIH/.test(r.status) ? 'Belum ditagih' : '';
+      if (r.state === 'Terkirim' && lmOk(r.issued) && r.issued > TODAY) r.state = 'Belum ditagih';
+      if (r.state === 'Lunas' && !lmOk(r.issued) && lmOk(r.paid)) r.issued = r.paid;
+      if (r.state === 'Lunas' && !lmOk(r.paid)) r.paid = lmOk(r.issued) ? r.issued : '';
+      if ((r.state === 'Lunas' || r.state === 'Terkirim') && !lmOk(r.issued)) r.errs.push('Tanggal tagih tidak terbaca');
+      if (!r.state) { if (r.basis === 'Fee perkara' || r.basis === 'Retainer') r.state = 'Belum ditagih'; else r.errs.push('Status pembayaran kosong'); }
+      if (r.errs.length) skipped.push({client:g.name, text:r.text, why:r.errs.join('; ')});
+    });
+    const sug = lmBestClient(g.keys, g.names); g.sug = sug.sc >= .75 ? sug.c : null; g.sugSc = sug.sc;
+    g.hasInv = all.some(r => !r.errs.length);
+    g.target = g.sug && sug.sc >= .85 ? g.sug.id : (g.hasInv || g.kasus.size || g.retListed ? '__new' : '__prospect');
+  });
+  return {groups, skipped};
+}
+function lmLoad(X, wb, fname){
+  const get = need => { for (const n of wb.SheetNames) { if (/cover/i.test(n)) continue; const rows = X.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:''}); if (lmHead(rows, need) >= 0) return rows; } return []; };
+  const klien = lmKlienSheet(get(['nama_klien','kasus'])), invs = lmInvSheet(get(['klien','status_pembayaran'])), props = lmPropSheet(get(['nama_klien','tanggal_kirim_proposal']));
+  const r = lmBuild(klien, invs, props);
+  Object.assign(LM, {name:fname, groups:r.groups, skipped:r.skipped, loaded:true, counts:{klien:klien.length, invs:invs.length, props:props.length}});
+  lmOpen();
+}
+function lmScheme(g){
+  const ok = g.retRows.filter(r => !r.errs.length); const parts = [];
+  if (g.retRows.length) parts.push(`<b>Retainer</b> · ${ok.length} termin · ${rpS(sum(ok, r => r.amt))}${g.period ? ` · ${fDate(g.period.start)}${g.period.end ? ' - ' + fDate(g.period.end) : ''}` : ''} · ${ok.filter(r => r.state === 'Lunas').length} lunas, ${ok.filter(r => r.state === 'Terkirim').length} belum lunas, ${ok.filter(r => r.state === 'Belum ditagih').length} belum ditagih`);
+  else if (g.retListed) parts.push(`<b>Retainer</b>${g.period ? ` · ${fDate(g.period.start)}${g.period.end ? ' - ' + fDate(g.period.end) : ''}` : ''} · belum ada tagihan di file`);
+  [...g.kasus.values()].forEach(k => { const rs = k.rows.filter(r => !r.errs.length); const fee = rs.filter(r => r.basis === 'Fee perkara');
+    parts.push(`${esc(k.title)} · ${fee.length > 1 ? `bertahap ${fee.length} termin` : fee.length ? 'sekaligus' : 'tanpa fee'}${fee.length ? ' ' + rpS(sum(fee, r => r.amt)) : ''}${rs.length - fee.length ? ` + ${rs.length - fee.length} tagihan lain` : ''}`); });
+  if (g.props.length) parts.push(`${g.props.length} proposal`);
+  return parts.map(p => `<div>${p}</div>`).join('');
+}
+function lmOpen(){
+  const G = LM.groups; const nInv = G.reduce((s, g) => s + [...g.retRows, ...[...g.kasus.values()].flatMap(k => k.rows)].filter(r => !r.errs.length && r.state !== 'Belum ditagih').length, 0);
+  const nM = G.reduce((s, g) => s + g.kasus.size, 0), nP = G.reduce((s, g) => s + g.props.length, 0);
+  const opts = g => { const cs = S.clients.slice().sort((a, b) => a.name.localeCompare(b.name));
+    return `${g.sug ? `<option value="${g.sug.id}" ${g.target === g.sug.id ? 'selected' : ''}>${esc(g.sug.name)} (klien yang ada, mirip)</option>` : ''}
+      <option value="__new" ${g.target === '__new' ? 'selected' : ''}>+ Klien baru</option>${!g.hasInv && !g.kasus.size && !g.retListed ? `<option value="__prospect" ${g.target === '__prospect' ? 'selected' : ''}>Tetap calon klien (hanya proposal)</option>` : ''}
+      <optgroup label="Klien yang sudah ada">${cs.filter(c => !g.sug || c.id !== g.sug.id).map(c => `<option value="${c.id}" ${g.target === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</optgroup>`; };
+  openModal('Impor laporan mingguan', `<form class="form" data-form="lmGo">
+    <div class="callout">${ic('info')}<div>File <b>${esc(LM.name)}</b> terbaca: ${G.length} nama klien (setelah varian penulisan digabung), ${nM} perkara, ${nInv} invoice tertagih, dan ${nP} proposal. Periksa kolom <b>Simpan sebagai</b>: klien yang namanya mirip dengan klien di sistem sudah dipilihkan, sehingga data masuk ke klien yang sama. Varian nama dari file disimpan agar impor berikutnya otomatis cocok.</div></div>
+    <div class="sub">${G.filter(g => g.target !== '__new' && g.target !== '__prospect').length} cocok dengan klien yang ada · ${G.filter(g => g.target === '__new').length} klien baru · ${G.filter(g => g.target === '__prospect').length} calon klien (hanya proposal)</div>
+    <div class="tbl-wrap" style="max-height:60vh;overflow:auto"><table><thead><tr><th>Nama di file</th><th>Skema pembayaran &amp; data</th><th style="min-width:250px">Simpan sebagai</th></tr></thead><tbody>
+    ${G.map(g => `<tr><td style="min-width:200px"><div class="strong">${esc(g.name)}</div>${g.names.filter(n => n !== g.name).length ? `<div class="sub">Varian: ${g.names.filter(n => n !== g.name).map(esc).join('; ')}</div>` : ''}</td>
+      <td style="min-width:260px;font-size:12.5px;line-height:1.55">${lmScheme(g)}</td>
+      <td><select name="t_${g.id}" aria-label="Simpan ${esc(g.name)} sebagai">${opts(g)}</select><input name="n_${g.id}" value="${esc(g.name)}" maxlength="160" aria-label="Nama klien baru untuk ${esc(g.name)}" style="margin-top:6px" placeholder="Nama klien baru"></td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="sub" style="font-size:12px">Nama pada kolom kedua dipakai bila memilih <b>Klien baru</b> atau <b>Tetap calon klien</b>. Bila memilih klien yang sudah ada, nama klien di sistem tidak diubah.</p>
+    ${LM.skipped.length ? `<details class="sub"><summary><b class="t-bad">${LM.skipped.length} baris tagihan dilewati</b> (lihat alasan)</summary><div style="line-height:1.6;margin-top:6px">${LM.skipped.map(x => `${esc(x.client)}: ${esc(x.text.slice(0, 80))} <i>(${esc(x.why)})</i>`).join('<br>')}</div></details>` : ''}
+    <details class="sub"><summary>Cara data diimpor</summary><div style="line-height:1.7;margin-top:6px">
+      <b>Retainer</b>: klien dicatat sebagai retainer dengan skema per termin (nilai kontrak = jumlah semua termin, masa kontrak dari sheet List Klien). Tagihan berstatus LUNAS dan BELUM LUNAS menjadi invoice; BELUM DITAGIH menjadi termin yang belum ditagih.<br>
+      <b>Case per case</b>: setiap kasus menjadi perkara. Lawyer fee menjadi kesepakatan fee perkara (satu tagihan = sekaligus, lebih dari satu = bertahap). Success fee dan biaya travel/operasional dicatat sebagai tagihan terpisah.<br>
+      Perkara berstatus Aktif bila tercantum di sheet List Klien, masih ada tagihan terbuka, atau ada tagihan dalam 6 bulan terakhir; selebihnya Selesai.<br>
+      Invoice yang sudah ada di sistem (klien, jumlah, dan tanggal yang sama) tidak dicatat dua kali. Proposal yang sudah tercatat juga dilewati.<br>
+      Sheet lain (Cover, Daftar Perkembangan Perkara, Penagihan Piutang, Omzet, Invoice Travelling Fee, Case Selesai) tidak diimpor.</div></details>
+    ${foot('Impor data')}</form>`, true);
+}
+async function lmRun(d){
+  const sel = {}; LM.groups.forEach(g => { sel[g.id] = {t:d['t_' + g.id] || g.target, n:(d['n_' + g.id] || g.name).trim() || g.name}; });
+  const st = {c:0, m:0, i:0, dup:0, p:0, pdup:0, ret:0};
+  const allInv = S.invoices.slice();
+  const isDup = (cid, r) => allInv.find(i => i.clientId === cid && i.status !== 'Batal' && Math.abs(i.amount - r.amt) < 1 && ((i.issued && Math.abs(daysBetween(i.issued, r.issued)) <= 10) || (i.paidOn && r.paid && i.paidOn === r.paid)));
+  const mkInv = (c, r, extra) => {
+    const ex = isDup(c.id, r); if (ex) { st.dup++; if (extra.termId && !ex.termId) { ex.termId = extra.termId; if (extra.matterId && !ex.matterId) ex.matterId = extra.matterId; } return; }
+    const due = lmOk(r.due) && r.due >= r.issued ? r.due : addDays(r.issued, 30);
+    const inv = {id:uid('i'), no:'', clientId:c.id, matterId:extra.matterId || '', basis:r.basis, termId:extra.termId || '', issued:r.issued, due, amount:r.amt, status:r.state, ...(r.state === 'Lunas' ? {paidOn:r.paid || r.issued} : {}), legacy:true, kind:'bhp', dpp:r.amt, pph:0, desc:r.label, note:'Diimpor dari laporan mingguan' + (r.kantor && !/^bhp$/i.test(r.kantor) ? ' · Kantor: ' + r.kantor : ''), by:me.id, src:'lapmin'};
+    S.invoices.push(inv); st.i++; };
+  for (const g of LM.groups) {
+    const s = sel[g.id]; if (s.t === '__prospect') { g.final = null; g.finalName = s.n; continue; }
+    let c = s.t === '__new' ? null : client(s.t);
+    const dates = [...g.retRows, ...[...g.kasus.values()].flatMap(k => k.rows)].map(r => r.issued).filter(lmOk).sort();
+    if (!c) { c = clientByName(s.n);
+      if (!c) { c = {id:uid('c'), since:dates[0] || TODAY, name:s.n, type:/^(pt|cv|yayasan|koperasi|perum)\b|co\.|ltd|limited|tbk|group|grup|corp|construction|engineering|agency|school|partners/i.test(s.n) ? 'Korporasi' : 'Perorangan', industry:'', pic:'', email:'', engagement:'Case per Case', retainer:null, imported:true}; S.clients.push(c); st.c++; } }
+    c.aliases = [...new Set([...(c.aliases || []), ...g.names.filter(n => !sameName(n, c.name))])].slice(0, 20);
+    g.final = c; g.finalName = c.name;
+    /* retainer */
+    const rr = g.retRows.filter(r => !r.errs.length);
+    if (rr.length || g.retListed) {
+      if (!c.retainer) { const start = g.period ? g.period.start : (dates[0] || TODAY); const end = g.period && g.period.end ? g.period.end : (() => { const y = parse(start); y.setFullYear(y.getFullYear() + 1); return addDays(iso(y), -1); })();
+        c.engagement = 'Retainer'; c.retainer = {pay:'Termin', fee:sum(rr, r => r.amt), start, end, services:[], terms:rr.map((r, k) => ({id:uid('rt'), name:r.label.replace(/^tagihan\s+/i, '') || 'Termin ' + (k + 1), amount:r.amt, date:lmOk(r.issued) ? r.issued : ''})), note:'Diimpor dari laporan mingguan'}; st.ret++;
+        rr.forEach((r, k) => { if (r.state !== 'Belum ditagih') mkInv(c, r, {termId:c.retainer.terms[k].id}); }); }
+      else { if (c.engagement !== 'Retainer') c.engagement = 'Retainer'; rr.forEach(r => { if (r.state !== 'Belum ditagih') mkInv(c, r, {}); }); }
+    }
+    /* perkara case per case */
+    for (const k of g.kasus.values()) {
+      const rs = k.rows.filter(r => !r.errs.length); if (!rs.length && !k.listed) continue;
+      let m = S.matters.find(x => x.clientId === c.id && lmTKey(x.title) === lmTKey(k.title));
+      const ds = rs.map(r => r.issued).filter(lmOk).sort(); const last = rs.map(r => r.paid || r.issued).filter(lmOk).sort().pop() || '';
+      if (!m) {
+        const start = ds[0] || (g.period && g.period.start) || TODAY; const area = lmArea(k.title);
+        const open = k.listed || rs.some(r => r.state !== 'Lunas') || (last && daysBetween(last, TODAY) <= 183);
+        const pics = lmUsers(rs.flatMap(r => r.pics.slice(1).concat(r.pics.slice(0, 1))));
+        const picText = [...new Set(rs.flatMap(r => r.pics))].join(', ');
+        m = {id:uid('m'), code:legCode(area, start), title:k.title, clientId:c.id, area, caseNo:'', lawan:'', lead:me.id, team:[], picMain:pics[0] || '', picSupport:pics.slice(1, 3), status:open ? 'Aktif' : 'Selesai', opened:start,
+          updates:[{id:uid('p'), date:start, status:'Perkara dibuka', desc:'Diimpor dari laporan mingguan (List Klien & Invoice Tertagih).' + (picText ? ' PIC di laporan: ' + picText + '.' : ''), next:'', nextDate:'', by:me.id, legacy:true}], legacy:{by:me.id, at:TODAY}};
+        if (!open) { m.closed = last || start; m.updates.push({id:uid('p'), date:m.closed, status:'Selesai', desc:'Perkara selesai (seluruh tagihan lunas).', next:'', nextDate:'', by:me.id, legacy:true}); }
+        S.matters.unshift(m); st.m++;
+      }
+      const fees = rs.filter(r => r.basis === 'Fee perkara');
+      let terms = [];
+      if (fees.length && !m.fee && !PB(m)) { const total = sum(fees, r => r.amt);
+        terms = fees.map((r, k2) => ({id:uid('f'), name:r.label.replace(/^invoice\s+/i, '') || 'Termin ' + (k2 + 1), pct:Math.round(r.amt / total * 1000) / 10, amount:r.amt, date:lmOk(r.issued) ? r.issued : ''}));
+        m.fee = {total, scheme:fees.length > 1 ? 'Bertahap' : 'Sekaligus', success:'', terms}; }
+      rs.forEach(r => { if (r.state === 'Belum ditagih') return; const t = r.basis === 'Fee perkara' && terms.length ? terms[fees.indexOf(r)] : null; mkInv(c, r, {matterId:m.id, termId:t ? t.id : ''}); });
+    }
+  }
+  /* proposal */
+  const pk = (n, dt, sv, fee) => lmKey(n) + '|' + dt + '|' + lmTKey((sv || [])[0]) + '|' + (fee || 0);
+  const have = PROP.props.map(p => pk(p.client, p.date, p.services, p.fee));
+  let k = 0;
+  for (const g of LM.groups) for (const p of g.props) {
+    const name = g.final ? g.final.name : g.finalName; const date = lmOk(p.date) ? p.date : TODAY;
+    if ([name, ...g.names].some(n => have.includes(pk(n, date, p.services, p.fee)))) { st.pdup++; continue; }
+    const won = g.final && S.invoices.some(i => i.clientId === g.final.id && i.status !== 'Batal' && i.issued >= addDays(date, -3));
+    const note = [p.pic && 'PIC: ' + p.pic, p.intro && 'Intro: ' + p.intro].filter(Boolean).join(' · ');
+    const id = 'p' + Date.now().toString(36) + (k++).toString(36) + Math.random().toString(36).slice(2, 5);
+    if (await pWrite('proposals', id, {client:name, date, services:p.services, status:won ? 'Diterima' : 'Terkirim', by:me.id, docUrl:'', note, createdAt:Date.now() + k, fee:p.fee || 0, feeNote:p.feeNote, imported:true})) { st.p++; have.push(pk(name, date, p.services, p.fee)); }
+  }
+  const parts = [st.c && st.c + ' klien baru', st.ret && st.ret + ' kontrak retainer', st.m && st.m + ' perkara', st.i && st.i + ' invoice', st.p && st.p + ' proposal'].filter(Boolean).join(', ') || 'tidak ada data baru';
+  logAct(`mengimpor laporan mingguan dari Excel: ${parts}`, {view:'clients', kind:'update'});
+  LM.groups = []; LM.skipped = []; LM.loaded = false;
+  done(`Impor selesai: ${parts}${st.dup ? `. ${st.dup} invoice sudah tercatat sebelumnya` : ''}${st.pdup ? `, ${st.pdup} proposal sudah ada` : ''}.`);
+  propRefresh();
 }
 async function xiTemplate(){
   let X; try { X = await loadXlsx(); } catch (e) { toast('Pembuat file Excel gagal dimuat. Periksa koneksi internet lalu coba lagi.'); return; }
@@ -3569,7 +3850,7 @@ const pLocal = () => { try { const o = JSON.parse(store.get(PLOCAL) || '{}'); re
 const pSaveLocal = () => store.set(PLOCAL, JSON.stringify({tpl:PROP.tpl, props:PROP.props}));
 const safeUrl = u => /^https:\/\/\S+$/i.test(String(u || '')) ? String(u) : '';
 const cleanTpl = (id, d) => d && typeof d.name === 'string' ? {id, name:d.name.slice(0,120), url:safeUrl(d.url), note:String(d.note || '').slice(0,300), updatedAt:+d.updatedAt || 0, updatedBy:String(d.updatedBy || ''), hidden:!!d.hidden} : null;
-const cleanProp = (id, d) => d && typeof d.client === 'string' ? {id, client:d.client.slice(0,160), date:/^\d{4}-\d{2}-\d{2}$/.test(d.date) ? d.date : TODAY, services:Array.isArray(d.services) ? d.services.map(String).slice(0,20) : [], status:['Draft','Terkirim','Diterima','Ditolak'].includes(d.status) ? d.status : 'Draft', by:String(d.by || ''), docUrl:safeUrl(d.docUrl), note:String(d.note || '').slice(0,500), createdAt:+d.createdAt || 0} : null;
+const cleanProp = (id, d) => d && typeof d.client === 'string' ? {id, client:d.client.slice(0,160), date:/^\d{4}-\d{2}-\d{2}$/.test(d.date) ? d.date : TODAY, services:Array.isArray(d.services) ? d.services.map(String).slice(0,20) : [], status:['Draft','Terkirim','Diterima','Ditolak'].includes(d.status) ? d.status : 'Draft', by:String(d.by || ''), docUrl:safeUrl(d.docUrl), note:String(d.note || '').slice(0,500), createdAt:+d.createdAt || 0, fee:Math.max(0, +d.fee || 0), feeNote:String(d.feeNote || '').slice(0,400), imported:!!d.imported} : null;
 function templates(){
   const out = []; const seen = new Set();
   DEFAULT_SVCS.forEach(n => { const id = slug(n); seen.add(id); const t = PROP.tpl[id]; if (t && t.hidden) return; out.push(t || {id, name:n, url:'', note:'', updatedAt:0, updatedBy:'', hidden:false}); });
@@ -3636,8 +3917,8 @@ VIEWS.proposals = () => {
     </div>`, me.role === 'ma' ? btn(ic('plus') + 'Jasa hukum baru', 'tplEdit', {id:''}) : '')}
   ${panel('Daftar proposal', `<div class="panel-b" style="padding-bottom:0"><div class="toolbar">${seg('propFilter', ['Semua','Draft','Terkirim','Diterima','Ditolak'], counts)}<div class="search">${ic('search')}<input id="q-prop" data-filter="propQ" placeholder="Cari klien atau jasa hukum" value="${esc(ui.propQ)}" aria-label="Cari proposal"></div>${sortSel('propSort', 'Tanggal proposal', 'Tanggal proposal terbaru')}</div></div>
     <div class="tbl-wrap" style="margin-top:12px"><table><thead><tr><th>Tanggal</th><th>Klien / calon klien</th><th>Jasa hukum</th><th>Status</th><th>Dibuat oleh</th><th>Dokumen</th><th class="right">Aksi</th></tr></thead><tbody>
-    ${list.map(x => `<tr><td class="num" style="white-space:nowrap">${fDate(x.date)}</td><td style="min-width:180px"><div class="strong">${esc(x.client)}</div>${x.note ? `<div class="sub">${esc(x.note)}</div>` : ''}</td><td style="min-width:200px"><div class="chips">${x.services.map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div></td><td>${pill(x.status)}</td><td style="white-space:nowrap">${esc(user(x.by)?.short || '-')}</td><td>${x.docUrl ? `<a class="btn sm" href="${esc(x.docUrl)}" target="_blank" rel="noopener noreferrer">${ic('file')}Buka</a>` : '<span class="sub">-</span>'}</td><td><div class="acts">${(me.role !== 'mp' ? btn(ic('mail'), 'mailCompose', {tpl:'proposal', prop:x.id}, 'ghost') : '') + (canEditProp(x) ? btn('Ubah', 'propEdit', {id:x.id}) + btn(ic('trash'), 'propDel', {id:x.id}, 'ghost') : '')}</div></td></tr>`).join('') || emptyRow(7, all.length ? 'Tidak ada proposal yang cocok dengan filter.' : 'Belum ada proposal. Pilih jasa hukum di atas lalu klik Catat proposal.')}
-    </tbody></table></div>`, me.role !== 'mp' ? btn(ic('plus') + 'Catat proposal', 'propNew', {}, 'primary') : '')}
+    ${list.map(x => `<tr><td class="num" style="white-space:nowrap">${fDate(x.date)}</td><td style="min-width:180px"><div class="strong">${esc(x.client)}</div>${x.note ? `<div class="sub">${esc(x.note)}</div>` : ''}</td><td style="min-width:200px"><div class="chips">${x.services.map(n => `<span class="chip">${esc(n)}</span>`).join('')}</div>${x.fee ? `<div class="sub num" style="margin-top:4px">Nilai: <b>${rp(x.fee)}</b></div>` : ''}${x.feeNote ? `<details class="sub"><summary>Rincian fee</summary>${esc(x.feeNote)}</details>` : ''}</td><td>${pill(x.status)}</td><td style="white-space:nowrap">${esc(user(x.by)?.short || '-')}</td><td>${x.docUrl ? `<a class="btn sm" href="${esc(x.docUrl)}" target="_blank" rel="noopener noreferrer">${ic('file')}Buka</a>` : '<span class="sub">-</span>'}</td><td><div class="acts">${(me.role !== 'mp' ? btn(ic('mail'), 'mailCompose', {tpl:'proposal', prop:x.id}, 'ghost') : '') + (canEditProp(x) ? btn('Ubah', 'propEdit', {id:x.id}) + btn(ic('trash'), 'propDel', {id:x.id}, 'ghost') : '')}</div></td></tr>`).join('') || emptyRow(7, all.length ? 'Tidak ada proposal yang cocok dengan filter.' : 'Belum ada proposal. Pilih jasa hukum di atas lalu klik Catat proposal.')}
+    </tbody></table></div>`, me.role !== 'mp' ? (me.role === 'ma' ? btn(ic('upload') + 'Impor dari Excel', 'xiOpen') : '') + btn(ic('plus') + 'Catat proposal', 'propNew', {}, 'primary') : '')}
   <p class="sub" style="font-size:12px">${modeNote}</p>`;
 };
 function tplForm(id){
@@ -4800,7 +5081,7 @@ const FORMS = {
     if (d.docUrl.trim() && !safeUrl(d.docUrl.trim())) { toast('Link proposal harus diawali https://'); return; }
     const id = f.dataset.id || 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
     const old = f.dataset.id ? PROP.props.find(p => p.id === id) : null;
-    const data = {client:d.client.trim(), date:d.date, services, status:d.status, by:old ? old.by : me.id, docUrl:d.docUrl.trim(), note:d.note.trim(), createdAt:old ? old.createdAt : Date.now()};
+    const data = {client:d.client.trim(), date:d.date, services, status:d.status, by:old ? old.by : me.id, docUrl:d.docUrl.trim(), note:d.note.trim(), createdAt:old ? old.createdAt : Date.now(), ...(old ? {fee:old.fee || 0, feeNote:old.feeNote || '', imported:!!old.imported} : {})};
     if (await pWrite('proposals', id, data)) { logAct(`${old ? 'memperbarui' : 'mencatat'} proposal untuk ${data.client}`); if (!old) ui.propSel = []; closeModal(); propRefresh(); toast(old ? 'Proposal diperbarui' : 'Proposal dicatat'); }
   },
   saveDaily(d, f){
@@ -5026,6 +5307,7 @@ const FORMS = {
     logAct(`menghapus tagihan ${invNoTxt(i)} (${client(i.clientId).name}, ${rpS(i.amount)})`, {view:'billing', kind:'invoice'});
     done('Tagihan dihapus'); },
   payUndoOk(d, f){ ACTS.payUndoDo(f.dataset.id); },
+  lmGo(d){ lmRun(d); },
   repGo(d, f){ REP.lang = d.lang === 'en' ? 'en' : 'id'; REP.aud = d.aud === 'client' ? 'client' : 'mp'; try { localStorage.setItem('bhp-rep-opts', JSON.stringify(REP)); } catch (e) {}
     const o = {lang:REP.lang, aud:REP.aud}; closeModal();
     if (f.dataset.kind === 'matter') downloadMatterReport(f.dataset.id, o); else downloadQuota(f.dataset.c, f.dataset.ym, f.dataset.c && f.dataset.c !== 'all' ? o : {lang:o.lang, aud:'mp'}); },
