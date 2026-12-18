@@ -4463,6 +4463,12 @@ function nextPlan(m){
   return {step, agenda, open};
 }
 const evWhen = e => `${fDate(e.date)}${e.time && e.time !== '23:59' ? ', ' + e.time + ' WIB' : ''}`;
+/* pecah catatan menjadi poin: "a. ...", "1. ...", baris baru, atau titik koma */
+function ptItems(t){
+  const lines = String(t || '').replace(/\r/g, '').replace(/;\s*(?=([a-z]|\d{1,2})[.)]\s)/gi, '\n').replace(/(^|\s)([a-z]|\d{1,2})[.)]\s+(?=\S)/g, (m0, sp, mk, off, str) => off === 0 || /[\n;:.]\s*$/.test(str.slice(Math.max(0, off - 3), off + sp.length)) ? '\n' : m0).split('\n').map(x => x.replace(/^[-•*]\s*/, '').replace(/\s+/g, ' ').trim()).filter(x => x && x !== '-');
+  const out = []; lines.forEach(x => { if (out.length && /^[a-z(]/.test(x) && !/[.:;)]$/.test(out[out.length - 1])) out[out.length - 1] += ' ' + x; else out.push(x); });
+  return out.map(x => x.replace(/[;,]\s*$/, ''));
+}
 function planText(m){
   const {step, agenda, open} = nextPlan(m); const L = [];
   if (step) L.push(step.text + (step.date || step.type ? `\n${step.type ? step.type + (step.date ? ' - ' : '') : ''}${step.date ? 'Target ' + fDate(step.date) : ''}${step.time ? ', ' + step.time + ' WIB' : ''}${step.late ? ' (TERLAMBAT)' : ''}` : ''));
@@ -4503,18 +4509,33 @@ const WSEC = {
     return ex.notes.length ? tbl(doc, y, ['Jenis','Hal','Keterangan','Penanggung jawab'], ex.notes, {0:{cellWidth:24}, 1:{cellWidth:52}, 3:{cellWidth:32}}) : y;
   },
   progress(doc, x, y){
-    y = pdfPara(doc, y, `Ada ${x.active.length} perkara yang sedang berjalan. ${x.updated.length} perkara mendapat perkembangan baru selama ${x.label}. Untuk setiap perkara dicantumkan perkembangan minggu ini, posisi terakhir, langkah selanjutnya, yang digabung dengan agenda terdekat.`);
+    y = pdfPara(doc, y, `Ada ${x.active.length} perkara yang sedang berjalan. ${x.updated.length} perkara mendapat perkembangan baru selama ${x.label}. Untuk setiap perkara hanya dicantumkan kondisi terkini dan langkah selanjutnya.`);
     const cut = (t, n) => t.length > n ? t.slice(0, n).replace(/\s+\S*$/, '') + ' …' : t;
     const row = ({m, ups}) => { const l = latest(m);
-      const cur = ups.length ? ups.slice().reverse().map(u => `${fDate(u.date)} - ${u.status}: ${u.desc}`).join('\n\n')
-        : l ? `Belum ada perkembangan baru minggu ini.\nStatus terkini (${fDate(l.date)}): ${l.status}${l.desc ? '\n' + l.desc : ''}` : 'Belum ada catatan perkembangan.';
-      return [`**${m.title}**${PB(m) ? ' (pro bono)' : ''}\n**${client(m.clientId).name}**\n${picLines(m)}`, cut(m.lawan || '-', 320), cut(cur, 900), planText(m)]; };
+      const generic = st => /^(status terkini|perkembangan|catatan)$/i.test(st || '');
+      const placeholder = l && l.legacy && /^Diimpor dari/.test(l.desc || '');
+      let cur;
+      if (!l || placeholder) cur = 'Belum ada catatan perkembangan.';
+      else { const it = ptItems(l.desc || ''); const shown = it.slice(-2);
+        cur = `Per ${fDate(l.date)}${generic(l.status) ? '' : ' (' + l.status + ')'}` + (shown.length ? '\n' + shown.map(t => '- ' + cut(t, 200)).join('\n') : ''); }
+      const {step, agenda, open} = nextPlan(m); const nx = [];
+      if (step) { const it = ptItems(step.text); it.slice(0, 3).forEach(t => nx.push('- ' + cut(t, 160))); if (it.length > 3) nx.push(`- dan ${it.length - 3} langkah lain`);
+        if (step.date) nx.push(`Target ${fDate(step.date)}${step.time ? ', ' + step.time + ' WIB' : ''}${step.late ? ' (TERLAMBAT)' : ''}`); }
+      if (agenda) nx.push(`Agenda: ${agenda.type} - ${agenda.title}, ${evWhen(agenda)}`);
+      return [idCell(m), cur, nx.join('\n') || (open ? 'Belum ditentukan' : 'Perkara selesai')]; };
+    const idCell = m => `**${m.title}**${PB(m) ? ' (pro bono)' : ''}\n**${client(m.clientId).name}**\nLawan: ${cut(m.lawan || '-', 110)}\n${picLines(m)}`;
+    const hasNote = r => { const l = latest(r.m); return (l && !(l.legacy && /^Diimpor dari/.test(l.desc || ''))) || nextPlan(r.m).step || nextPlan(r.m).agenda; };
     const isRet = r => client(r.m.clientId).engagement === 'Retainer';
     const ord = a => a.slice().sort((p, q) => client(p.m.clientId).name.localeCompare(client(q.m.clientId).name) || p.m.title.localeCompare(q.m.title));
-    const head = ['Perkara dan PIC','Lawan','Perkembangan','Langkah & agenda selanjutnya'], cw = {0:{cellWidth:46}, 1:{cellWidth:28}, 3:{cellWidth:44}};
-    const ret = ord(x.upd.filter(isRet)), cpc = ord(x.upd.filter(r => !isRet(r)));
+    const head = ['Perkara dan PIC','Kondisi terkini','Langkah selanjutnya'], cw = {0:{cellWidth:52}, 2:{cellWidth:56}};
+    const noted = x.upd.filter(hasNote), bare = ord(x.upd.filter(r => !hasNote(r)));
+    const ret = ord(noted.filter(isRet)), cpc = ord(noted.filter(r => !isRet(r)));
     if (ret.length) { y = wSub(doc, y, `I. Klien retainer (${ret.length} perkara)`); y = tbl(doc, y, head, ret.map(row), cw); }
     if (cpc.length) { y = wSub(doc, wNeed(doc, y, 30), `${ret.length ? 'II. ' : ''}Klien case per case (${cpc.length} perkara)`); y = tbl(doc, y, head, cpc.map(row), cw); }
+    if (bare.length) { y = wSub(doc, wNeed(doc, y, 30), `Perkara aktif yang belum ada catatan perkembangan (${bare.length} perkara)`);
+      y = pdfPara(doc, y, 'Perkara berikut masih aktif tetapi belum memiliki catatan kondisi terkini maupun langkah selanjutnya. Mohon PIC melengkapinya di menu Tracking Perkara.', 9);
+      const pu = m => m.picMain && user(m.picMain) ? '**' + user(m.picMain).short + '**' : '-', ps = m => (m.picSupport || []).filter(id => user(id)).map(id => '**' + user(id).short + '**').join(', ') || '-';
+      y = tbl(doc, y, ['Perkara dan klien','Lawan','PIC Utama','PIC Pendamping'], bare.map(({m}) => [`**${m.title}**\n**${client(m.clientId).name}**`, cut(m.lawan || '-', 110), pu(m), ps(m)]), {0:{cellWidth:70}, 2:{cellWidth:34}, 3:{cellWidth:34}}); }
     if (x.held.length) { y = wSub(doc, y, 'Perkara yang sedang on hold'); y = tbl(doc, y, ['Perkara','Alasan','Sejak','Perkiraan dilanjutkan'], x.held.map(m => [`**${m.title}**${PB(m) ? ' (pro bono)' : ''}\n**${client(m.clientId).name}**\n${picLines(m)}`, m.hold ? m.hold.reason : '-', m.hold ? fDate(m.hold.since) : '-', m.hold && m.hold.until ? fDate(m.hold.until) : 'Belum ditentukan']), {0:{cellWidth:62, fontStyle:'bold', textColor:NAVY}, 2:NW(), 3:{cellWidth:32}}); }
     return y;
   },
