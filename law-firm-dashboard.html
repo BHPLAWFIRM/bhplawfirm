@@ -433,7 +433,7 @@ input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
 .q-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:12px;align-items:center;padding:11px 18px;border-bottom:1px solid var(--line);font-size:13px}
 .q-row:last-child{border-bottom:0}
 .q-row .num{text-align:right;min-width:92px}
-.check-line{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13px}.check-line:hover{border-color:var(--accent)}.check-line:has(input:checked){border-color:var(--accent);background:var(--accent-soft,#eef0ff)}.check-line input[type=checkbox]{width:18px;height:18px;min-height:0;padding:0;margin:1px 0 0;flex:none;box-shadow:none;accent-color:var(--accent)}.check-line>span{flex:1;min-width:0}
+.check-line{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13px}.check-line:hover{border-color:var(--accent)}.check-line:has(input:checked){border-color:var(--accent);background:var(--accent-soft,#eef0ff)}.check-line input[type=checkbox],.check-line input[type=radio]{width:18px;height:18px;min-height:0;padding:0;margin:1px 0 0;flex:none;box-shadow:none;accent-color:var(--accent)}.check-line>span{flex:1;min-width:0}
 .mini-q{display:flex;flex-direction:column;gap:6px;min-width:170px}
 .mini-q div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 8px;font-size:12px}
 .mini-q .progress{grid-column:1/-1;height:4px}
@@ -1253,6 +1253,10 @@ const catOf = u => u.category || ROLE[u.role];
 const user = id => S.users.find(u => u.id === id);
 const matter = id => S.matters.find(m => m.id === id);
 const client = id => S.clients.find(c => c.id === id) || {name:'-'};
+/* kunci nama klien: abaikan huruf besar/kecil, tanda baca, PT/CV/Tbk/Co. Ltd, sapaan */
+const nameKey = n => { const raw = String(n || '').toLowerCase(); const k = raw.replace(/&/g, ' dan ').replace(/[.,()'"’`\-\/]/g, ' ').replace(/\b(pt|cv|tbk|persero|co|ltd|limited|inc|llp|corp|corporation|company|the|mr|mrs|ms|bapak|bpk|ibu|bu|pak|tuan|nyonya)\b/g, ' ').replace(/\s+/g, ''); return k || raw.replace(/\s+/g, ''); };
+const sameName = (a, b) => nameKey(a) === nameKey(b);
+const clientByName = n => S.clients.find(c => sameName(c.name, n));
 const initials = u => u ? u.short.split(' ').map(w => w[0]).slice(0,2).join('').toUpperCase() : '?';
 let me = null;
 { const sid = store.get(SKEY); me = S.users.find(u => u.id === sid && u.active) || null; }
@@ -2955,7 +2959,7 @@ function legBuild(text){
   const groups = [...map.values()].map(g => {
     const errs = [], warns = []; const first = k => { for (const r of g.raw) { const v = get(r, k); if (v) return v; } return ''; };
     if (!g.title) errs.push('Judul perkara kosong.'); if (!g.client) errs.push('Nama klien kosong.');
-    const ex = S.clients.find(c => c.name.trim().toLowerCase() === g.client.toLowerCase());
+    const ex = clientByName(g.client);
     const areaIn = first('bidang'); let area = Object.keys(AREAS).find(a => a.toLowerCase() === areaIn.toLowerCase());
     if (!area) { area = 'Litigasi'; if (areaIn) warns.push(`Bidang "${areaIn}" tidak dikenal, dipakai Litigasi.`); }
     const stIn = first('status_perkara').toLowerCase(); const status = STAT[stIn] || 'Aktif'; if (stIn && !STAT[stIn]) warns.push(`Status "${first('status_perkara')}" tidak dikenal, dipakai Aktif.`);
@@ -2993,7 +2997,7 @@ const picModeField = name => `<div class="field"><span class="lbl-t">Status PIC<
 </div></div>`;
 function legCreate(g, picMode){
   let cid = g.clientId;
-  if (!cid) { const ex = S.clients.find(c => c.name.trim().toLowerCase() === g.client.trim().toLowerCase());
+  if (!cid) { const ex = clientByName(g.client);
     if (ex) cid = ex.id; else { cid = uid('c'); S.clients.push({id:cid, since:g.start, name:g.client.trim(), type:g.ctype || (/^(PT|CV|Yayasan|Koperasi|Perum|Perusahaan)\b/i.test(g.client.trim()) ? 'Korporasi' : 'Perorangan'), industry:'', pic:'', email:'', engagement:'Case per Case', retainer:null}); } }
   const by = g.picMain || me.id;
   const updates = g.hist.map(h => ({id:uid('p'), date:h.date, status:h.status || 'Perkembangan', desc:h.desc || h.status, next:'', nextDate:'', by, legacy:true}));
@@ -3066,7 +3070,7 @@ function xiKlien(objs){
     const r = {name, engagement:cat, type, industry:xiCell(o.industri), pic:xiCell(o.pic_klien), email:xiCell(o.email_klien), since:since && since !== 'x' ? since : TODAY, errs, warns};
     if (!name) errs.push('Nama klien kosong.');
     else if (seen.has(name.toLowerCase())) errs.push('Nama klien tercantum dua kali di file.');
-    else if (S.clients.some(c => c.name.trim().toLowerCase() === name.toLowerCase())) { r.skip = true; warns.push('Sudah ada di sistem, dilewati.'); }
+    else if (!!clientByName(name)) { r.skip = true; warns.push('Sudah ada di sistem, dilewati.'); }
     seen.add(name.toLowerCase());
     if (since === 'x' || (since && !legValid(since))) errs.push('klien_sejak bukan tanggal yang valid.');
     if (cat === 'Retainer') {
@@ -3101,9 +3105,9 @@ function xiTagihan(objs){
       if (paid === 'x' || (paid && !legValid(paid))) errs.push('tanggal_dibayar bukan tanggal yang valid.');
       else if (paid && paid > TODAY) errs.push('tanggal_dibayar setelah hari ini.');
       else if (paid && legValid(issued) && paid < issued) errs.push('tanggal_dibayar sebelum tanggal_issue.'); } else paid = '';
-    const cKnown = S.clients.some(c => c.name.trim().toLowerCase() === cname.toLowerCase()) || XI.klien.some(k => !k.errs.length && k.name.toLowerCase() === cname.toLowerCase()) || fileMatters.some(g => g.client.trim().toLowerCase() === cname.toLowerCase());
+    const cKnown = !!clientByName(cname) || XI.klien.some(k => !k.errs.length && sameName(k.name, cname)) || fileMatters.some(g => g.client.trim().toLowerCase() === cname.toLowerCase());
     if (cname && !cKnown) warns.push('Klien belum ada; dibuat sebagai klien Case per Case.');
-    if (mt) { const mk = S.matters.some(m => m.title.trim().toLowerCase() === mt.toLowerCase() && client(m.clientId)?.name.trim().toLowerCase() === cname.toLowerCase()) || fileMatters.some(g => g.title.trim().toLowerCase() === mt.toLowerCase() && g.client.trim().toLowerCase() === cname.toLowerCase());
+    if (mt) { const mk = S.matters.some(m => m.title.trim().toLowerCase() === mt.toLowerCase() && sameName(client(m.clientId)?.name, cname)) || fileMatters.some(g => g.title.trim().toLowerCase() === mt.toLowerCase() && g.client.trim().toLowerCase() === cname.toLowerCase());
       if (!mk) warns.push('Perkara tidak ditemukan; tagihan dicatat tanpa perkara.'); }
     return {no, client:cname, matter:mt, basis, issued, due, amount:amt, status, paid, note:xiCell(o.keterangan), errs, warns};
   });
@@ -3227,15 +3231,60 @@ function xiRekap(list){
       if (x.paid > TODAY) x.errs.push('Tgl. Pembayaran setelah hari ini.'); else if (legValid(x.issued) && x.paid < x.issued) x.warns.push('Tgl. Pembayaran sebelum Tgl. Invoice.'); }
     else if (x.status === 'Terkirim' && x.pi === 0 && x.pi !== null) x.warns.push('Total Piutang 0 tetapi Tgl. Pembayaran kosong; dicatat belum dibayar.');
     if (x.status === 'Batal') x.extra.cancelReason = 'Dibatalkan (impor rekap)';
-    const cKnown = S.clients.some(c => c.name.trim().toLowerCase() === x.client.toLowerCase());
-    if (x.client && !cKnown && !out.some(y => y !== x && y.client.toLowerCase() === x.client.toLowerCase() && out.indexOf(y) < out.indexOf(x))) x.warns.push('Klien belum ada; dibuat sebagai klien Case per Case.');
+    const cKnown = !!clientByName(x.client);
+    if (x.client && !cKnown && !out.some(y => y !== x && sameName(y.client, x.client) && out.indexOf(y) < out.indexOf(x))) x.warns.push('Klien belum ada; dibuat sebagai klien Case per Case.');
     if (x.extra.kind === 'nl') x.warns.push('Invoice numpang lewat (BHP-NL).');
   });
   return out;
 }
+/* ---- Sinkronisasi data: klien ganda, tagihan dan perkara yang belum terhubung ---- */
+const tokSet = t => new Set(String(t || '').toLowerCase().replace(/[^a-z0-9à-ÿ ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !['dan','the','for','dengan','atas','yang','fee','jasa','hukum','legal','services','service','lawyer','perkara','untuk','of','pt'].includes(w)));
+function syncScan(){
+  const groups = {}; S.clients.forEach(c => { (groups[nameKey(c.name)] = groups[nameKey(c.name)] || []).push(c); });
+  const links = c => S.matters.filter(m => m.clientId === c.id).length * 3 + S.invoices.filter(i => i.clientId === c.id).length + (c.retainer ? 10 : 0);
+  const dups = Object.values(groups).filter(g => g.length > 1).map(g => g.slice().sort((a, b) => links(b) - links(a) || String(a.since || '9').localeCompare(String(b.since || '9'))));
+  const ids = new Set(S.clients.map(c => c.id));
+  const orphM = S.matters.filter(m => !ids.has(m.clientId)), orphI = S.invoices.filter(i => !ids.has(i.clientId));
+  const dupIds = new Set(dups.flatMap(g => g.slice(1).map(c => c.id)));
+  const keeperOf = cid => { const g = dups.find(g => g.some(c => c.id === cid)); return g ? g[0].id : cid; };
+  const unlinked = S.invoices.filter(i => !i.matterId && !i.noMatter && !isNL(i) && !/^Retainer|^Biaya lain/.test(i.basis || '') && ids.has(i.clientId)).map(i => {
+    const ms = S.matters.filter(m => keeperOf(m.clientId) === keeperOf(i.clientId)); if (!ms.length) return null;
+    const it = tokSet((i.desc || '') + ' ' + (i.basis || '')); let best = null, bs = 0;
+    ms.forEach(m => { const mt = tokSet(m.title + ' ' + (m.area || '') + ' ' + (m.caseNo || '')); let sc = 0; it.forEach(w => { if (mt.has(w)) sc++; }); if (sc > bs) { bs = sc; best = m; } });
+    if (!best && ms.length === 1) best = ms[0];
+    return {i, ms, sug:best ? best.id : '', score:bs};
+  }).filter(Boolean);
+  return {dups, orphM, orphI, unlinked, dupIds, total:dups.length + orphM.length + orphI.length + unlinked.length};
+}
+function syncOpen(){
+  const r = syncScan();
+  const cInfo = c => `${S.matters.filter(m => m.clientId === c.id).length} perkara · ${S.invoices.filter(i => i.clientId === c.id).length} tagihan${c.retainer ? ' · retainer' : ''}`;
+  const cOpts = sel => S.clients.slice().sort((a, b) => a.name.localeCompare(b.name)).map(c => `<option value="${c.id}" ${c.id === sel ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+  openModal('Sinkronisasi data', `<form class="form" data-form="syncGo">
+    <div class="callout">${ic('refresh')}<div>Alat ini merapikan data hasil input dan impor supaya <b>klien, perkara, dan tagihan saling terhubung</b>: klien yang sama dengan penulisan berbeda digabung, tagihan dihubungkan ke perkaranya, dan data tanpa klien diberi klien. Periksa usulan di bawah, ubah bila perlu, lalu klik Sinkronkan.</div></div>
+    ${!r.total ? `<div class="note">${ic('check')} Semua data sudah sinkron. Tidak ada klien ganda, dan semua tagihan yang bisa dihubungkan sudah terhubung ke perkaranya.</div>` : ''}
+    ${r.dups.length ? `<div class="section-t">1. Klien ganda <span class="sub" style="font-weight:500">· ${r.dups.length} kelompok</span></div><p class="sub">Nama yang hanya berbeda tanda baca, huruf besar/kecil, atau PT/Co., Ltd dianggap klien yang sama. Pilih nama yang dipakai; perkara, tagihan, dan catatan lain dari nama lainnya dipindahkan ke sana.</p>
+      ${r.dups.map((g, k) => `<div style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px;display:grid;gap:6px"><label class="check-line" style="border:0;padding:2px 4px;background:none"><input type="checkbox" name="dg${k}" value="1" checked><span><b>Gabungkan kelompok ini</b> <span class="sub">· pilih nama yang dipakai:</span></span></label>
+        ${g.map((c, j) => `<label class="check-line"><input type="radio" name="dk${k}" value="${c.id}" ${j === 0 ? 'checked' : ''}><span><b>${esc(c.name)}</b><span class="sub" style="display:block">${cInfo(c)}</span></span></label>`).join('')}</div>`).join('')}` : ''}
+    ${r.unlinked.length ? `<div class="section-t" style="margin-top:12px">2. Tagihan belum terhubung ke perkara <span class="sub" style="font-weight:500">· ${r.unlinked.length} tagihan</span></div><p class="sub">Usulan perkara dipilih dari kemiripan uraian jasa dengan judul perkara klien yang sama. Pilih "Biarkan tanpa perkara" bila tagihan memang tidak terkait perkara; tagihan itu tidak akan ditanyakan lagi.</p>
+      <div class="tbl-wrap" style="max-height:300px;overflow:auto"><table class="no-auto"><thead><tr><th>Invoice</th><th>Uraian</th><th style="min-width:220px">Hubungkan ke perkara</th></tr></thead><tbody>
+      ${r.unlinked.map(x => `<tr><td><div class="mono">${esc(invNoTxt(x.i))}</div><div class="sub">${esc(client(x.i.clientId).name)}</div></td><td style="min-width:200px"><div class="sub" style="color:var(--ink)">${esc((x.i.desc || x.i.basis || '-').slice(0, 120))}</div></td>
+        <td><select name="ul_${x.i.id}" style="width:100%"><option value="">Biarkan tanpa perkara</option>${x.ms.map(m => `<option value="${m.id}" ${m.id === x.sug ? 'selected' : ''}>${esc(m.title)}</option>`).join('')}</select>${x.sug ? `<div class="sub">${x.score ? 'Usulan dari kemiripan uraian' : 'Satu-satunya perkara klien ini'}</div>` : ''}</td></tr>`).join('')}</tbody></table></div>` : ''}
+    ${r.orphM.length || r.orphI.length ? `<div class="section-t" style="margin-top:12px">3. Data tanpa klien <span class="sub" style="font-weight:500">· ${r.orphM.length} perkara, ${r.orphI.length} tagihan</span></div><p class="sub">Kliennya sudah terhapus atau tidak ditemukan. Pilih klien untuk masing-masing.</p>
+      ${[...r.orphM.map(m => ['om_' + m.id, m.title]), ...r.orphI.map(i => ['oi_' + i.id, invNoTxt(i) + ' · ' + rp(i.amount)])].map(([n, t]) => `<div class="form-row" style="align-items:center"><div class="sub" style="color:var(--ink)">${esc(t)}</div><select name="${n}"><option value="">Biarkan</option>${cOpts('')}</select></div>`).join('')}` : ''}
+    <div class="form-foot"><button type="button" class="btn" data-act="closeModal">Tutup</button>${r.total ? '<button type="submit" class="btn primary">Sinkronkan</button>' : ''}</div></form>`, true);
+}
+function mergeClient(keep, drop){
+  const k = S.clients.find(c => c.id === keep), d = S.clients.find(c => c.id === drop); if (!k || !d || k === d) return;
+  Object.keys(S).forEach(key => { const v = S[key]; if (Array.isArray(v)) v.forEach(o => { if (o && typeof o === 'object' && o.clientId === drop) o.clientId = keep; }); });
+  ['type','industry','pic','email','phone','address'].forEach(f => { if (!k[f] && d[f]) k[f] = d[f]; });
+  if (!k.retainer && d.retainer) { k.retainer = d.retainer; k.engagement = 'Retainer'; }
+  if (d.since && (!k.since || d.since < k.since)) k.since = d.since;
+  S.clients = S.clients.filter(c => c.id !== drop);
+}
 function xiOpen(){ openModal('Impor data terdahulu dari Excel', xiBody(), true); }
 document.addEventListener('change', e => { const el = e.target; if (el.id === 'xi-file' && el.files && el.files[0]) xiLoadFile(el.files[0]); });
-function xiFindClient(name){ return S.clients.find(c => c.name.trim().toLowerCase() === String(name || '').trim().toLowerCase()); }
+function xiFindClient(name){ return clientByName(name); }
 function xiRun(){
   const kOk = XI.klien.filter(x => !x.errs.length && !x.skip), pOk = XI.perkara.filter(g => !g.errs.length), tOk = XI.tagihan.filter(x => !x.errs.length);
   if (!kOk.length && !pOk.length && !tOk.length) return;
@@ -3252,6 +3301,7 @@ function xiRun(){
   const parts = [kOk.length && kOk.length + ' klien', pOk.length && pOk.length + ' perkara', tOk.length && tOk.length + ' tagihan'].filter(Boolean).join(', ');
   logAct(`mengimpor data terdahulu dari Excel: ${parts}`, {view:'dashboard', kind:'update'});
   XI.klien = []; XI.perkara = []; XI.tagihan = []; XI.name = ''; XI.perkaraErr = '';
+  if (syncScan().total) setTimeout(() => toast('Ada data yang belum sinkron. Buka Klien → Sinkronisasi data untuk merapikannya.'), 2600);
   done(`Berhasil diimpor: ${parts}${autoC ? ` (${autoC} klien baru dari sheet Tagihan)` : ''}${mode === 'propose' && pOk.length ? '. Usulan PIC menunggu persetujuan Managing Partner' : ''}.`);
 }
 async function xiTemplate(){
@@ -3413,7 +3463,8 @@ VIEWS.clients = () => {
     ${kpi('Kontrak retainer berakhir ≤ 60 hari', `<span class="${exp.length ? 't-bad' : ''}">${exp.length}</span>`, exp.length ? exp.map(c => esc(c.name) + ' (' + fShort(c.retainer.end) + ')').join(', ') : 'Tidak ada yang segera berakhir')}
     ${kpi('Melewati kuota layanan bulan ini', `<span class="${over.length ? 't-bad' : ''}">${over.length}</span>`, over.length ? over.map(c => esc(c.name)).join(', ') : 'Semua klien retainer masih dalam kuota')}
   </div>
-  <div class="toolbar">${seg('cFilter', ['Semua','Retainer','Case per Case'], counts)}${sortSel('cSort', 'Tanggal perkara dimulai')}<span class="grow"></span>${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn primary" data-act="newClient">${ic('plus')}Klien baru</button>` : ''}</div>
+  <div class="toolbar">${seg('cFilter', ['Semua','Retainer','Case per Case'], counts)}${sortSel('cSort', 'Tanggal perkara dimulai')}<span class="grow"></span>${me.role === 'ma' ? `<button class="btn" data-act="syncOpen">${ic('refresh')}Sinkronisasi data</button><button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn primary" data-act="newClient">${ic('plus')}Klien baru</button>` : ''}</div>
+  ${me.role === 'ma' ? (() => { const r = syncScan(); return r.total ? `<div class="callout" style="margin-bottom:14px">${ic('refresh')}<div><b>Data belum sinkron.</b> ${[r.dups.length && r.dups.length + ' kelompok klien ganda', r.unlinked.length && r.unlinked.length + ' tagihan belum terhubung ke perkara', (r.orphM.length + r.orphI.length) && (r.orphM.length + r.orphI.length) + ' data tanpa klien'].filter(Boolean).join(', ')}. <a href="#" data-act="syncOpen">Sinkronkan sekarang</a></div></div>` : ''; })() : ''}
   <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Klien</th><th>Kategori &amp; pembayaran</th><th class="right">Fee retainer</th><th style="min-width:200px">Kuota jasa hukum bulan ini</th><th>Kontrak s.d.</th><th class="right">Perkara aktif</th><th class="right">Piutang</th>${me.role === 'ma' ? '<th></th>' : ''}</tr></thead><tbody>
   ${list.map(c => { const act = S.matters.filter(m => m.clientId === c.id && m.status === 'Aktif').length; const ar = sum(S.invoices.filter(i => i.clientId === c.id && i.status === 'Terkirim'), sisaOf); const od = S.invoices.some(i => i.clientId === c.id && effInv(i) === 'Jatuh Tempo'); const R = c.engagement === 'Retainer';
     return `<tr class="click" data-act="openClient" data-id="${c.id}"><td style="min-width:210px"><div class="strong">${esc(c.name)}</div><div class="sub">${c.type} · ${esc(c.industry)} · PIC ${esc(c.pic)}</div></td><td><div class="pay-mk">${pill(c.engagement)}${payPill(payMark(c))}${R ? payPill(retMonthMark(c)) : ''}</div></td><td class="right num">${R ? (payTerm(c.retainer) ? `${rpS(c.retainer.fee)}<div class="sub">per kontrak, termin</div>` : `${rp(c.retainer.fee)}<div class="sub">per bulan</div>`) : '<span class="sub">-</span>'}</td><td>${retCell(c)}</td><td class="num ${R && daysFrom(c.retainer.end) <= 60 ? 't-bad' : ''}">${R ? fDate(c.retainer.end) : '<span class="sub">Per perkara</span>'}</td><td class="right num">${act}</td><td class="right num ${od ? 't-bad' : ''}">${ar ? rp(ar) : '-'}</td>${me.role === 'ma' ? `<td class="right"><button class="icon-btn" data-act="askDelClient" data-id="${c.id}" aria-label="Hapus" title="Hapus" style="color:var(--bad)">${ic('trash')}</button></td>` : ''}</tr>`; }).join('') || emptyRow(me.role === 'ma' ? 8 : 7, 'Tidak ada klien di kategori ini.')}
@@ -3461,7 +3512,7 @@ VIEWS.billing = () => {
     ${kpi('Lewat jatuh tempo', `<span class="${od.length ? 't-bad' : ''}">${rpS(sum(od, sisaOf))}</span>`, `${od.length} tagihan perlu ditindaklanjuti`)}
     ${kpi('Menunggu persetujuan MP', rpS(sum(aw, i => i.amount)), `${aw.length} tagihan`)}
   </div>
-  <div class="toolbar">${seg('invFilter', st, counts)}${sortSel('invSort', 'Tanggal perkara dimulai', 'Tanggal invoice terbaru')}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${seg('invKind', [['Semua','Semua jenis'],['BHP','BHP'],['NL','BHP-NL']])}<button class="btn" data-act="rekapOpen">${ic('download')}Rekap invoice (Excel)</button>${me.role === 'ma' && S.invoices.length ? `<button class="btn" data-act="invDelAll" style="color:var(--bad)">${ic('trash')}Hapus semua tagihan</button>` : ''}${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn" data-act="legacyInv">${ic('clock')}Tagihan terdahulu</button><button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
+  <div class="toolbar">${seg('invFilter', st, counts)}${sortSel('invSort', 'Tanggal perkara dimulai', 'Tanggal invoice terbaru')}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${seg('invKind', [['Semua','Semua jenis'],['BHP','BHP'],['NL','BHP-NL']])}<button class="btn" data-act="rekapOpen">${ic('download')}Rekap invoice (Excel)</button>${me.role === 'ma' ? `<button class="btn" data-act="syncOpen">${ic('refresh')}Sinkronisasi data</button>` : ''}${me.role === 'ma' && S.invoices.length ? `<button class="btn" data-act="invDelAll" style="color:var(--bad)">${ic('trash')}Hapus semua tagihan</button>` : ''}${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn" data-act="legacyInv">${ic('clock')}Tagihan terdahulu</button><button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
   <section class="panel">${invoiceTable(list)}</section>`;
 };
 
@@ -4800,7 +4851,7 @@ const FORMS = {
     const title = d.title.trim(); if (!title) { toast('Isi judul perkara.'); return; }
     let g = {title, area:d.area, caseNo:d.caseNo, lawan:d.lawan, start:d.start, status:d.status, next:d.next, nextDate:d.nextDate, holdReason:d.holdReason, end:d.end, result:d.result};
     if (d.clientId === '__new') { const cn = (d.cname || '').trim(); if (!cn) { toast('Isi nama klien baru.'); return; }
-      const ex = S.clients.find(c => c.name.trim().toLowerCase() === cn.toLowerCase()); g.client = cn; g.clientId = ex ? ex.id : ''; g.ctype = d.ctype; }
+      const ex = clientByName(cn); g.client = cn; g.clientId = ex ? ex.id : ''; g.ctype = d.ctype; }
     else { const c = client(d.clientId); g.client = c.name; g.clientId = c.id; }
     if (!legValid(d.start) || d.start > TODAY) { toast('Isi tanggal mulai ditangani (tidak boleh setelah hari ini).'); return; }
     const hist = [...f.querySelectorAll('.leg-row')].map(r => ({date:r.querySelector('.lg-d').value, status:r.querySelector('.lg-s').value.trim(), desc:r.querySelector('.lg-u').value.trim()})).filter(h => h.date || h.status || h.desc);
@@ -5119,6 +5170,15 @@ const FORMS = {
     if (d.kind === 'nl') { i.pph = 0; i.dpp = i.billedAmount || i.amount; }
     logAct(`mengubah dasar/jasa hukum invoice ${invNoTxt(i)} (${client(i.clientId).name})`, {view:'billing', kind:'invoice'});
     done('Dasar tagihan dan jasa hukum diperbarui'); },
+  syncGo(d){
+    const r = syncScan(); let nm = 0, nl = 0, no = 0;
+    r.dups.forEach((g, k) => { if (!d['dg' + k]) return; const keep = d['dk' + k] || g[0].id; g.forEach(c => { if (c.id !== keep) { mergeClient(keep, c.id); nm++; } }); });
+    let nk = 0; r.unlinked.forEach(x => { const mid = d['ul_' + x.i.id]; if (mid && matter(mid)) { x.i.matterId = mid; x.i.clientId = matter(mid).clientId; delete x.i.noMatter; nl++; } else if (d['ul_' + x.i.id] === '') { x.i.noMatter = true; nk++; } });
+    Object.keys(d).forEach(n => { if (!d[n]) return; if (n.startsWith('om_')) { const m = matter(n.slice(3)); if (m) { m.clientId = d[n]; no++; } } else if (n.startsWith('oi_')) { const i = S.invoices.find(x => x.id === n.slice(3)); if (i) { i.clientId = d[n]; no++; } } });
+    if (!nm && !nl && !no && !nk) { toast('Tidak ada perubahan yang dipilih.'); return; }
+    const parts = [nm && nm + ' klien ganda digabung', nl && nl + ' tagihan dihubungkan ke perkara', no && no + ' data diberi klien', nk && nk + ' tagihan ditandai tanpa perkara'].filter(Boolean).join(', ');
+    logAct(`menyinkronkan data: ${parts}`, {view:'clients', kind:'update'});
+    done('Sinkronisasi selesai: ' + parts); },
   invDelAllOk(d){
     if (String(d.confirm || '').trim().toUpperCase() !== 'HAPUS') { toast('Ketik HAPUS untuk mengonfirmasi.'); return; }
     const sc = d.scope || 'all', hit = i => sc === 'all' ? true : sc === 'legacy' ? !!i.legacy : (i.issued || '').startsWith(sc.slice(1));
@@ -5489,6 +5549,7 @@ const ACTS = {
   invRestore(d){ const i = S.invoices.find(x => x.id === d.id); if (i.termId && S.invoices.some(x => x.id !== i.id && x.termId === i.termId && x.status !== 'Batal')) { toast('Termin invoice ini sudah ditagih dengan invoice lain.'); return; }
     i.status = i.prevStatus || 'Terkirim'; delete i.prevStatus; delete i.cancelReason; delete i.cancelledOn; logAct(`mengaktifkan kembali invoice ${invNoTxt(i)}`, {view:'billing', kind:'invoice'}); save(); render(); toast('Invoice diaktifkan kembali'); },
   rekapOpen(){ rekapForm(); },
+  syncOpen(){ syncOpen(); },
   invJasa(d){ const i = S.invoices.find(x => x.id === d.id); const c = client(i.clientId); const ms = S.matters.filter(m => m.clientId === c.id);
     const bases = [...new Set([...(c.engagement === 'Retainer' ? [retBasis(c)] : []), ...BASES, 'Fee jasa hukum', ...(i.basis ? [i.basis] : [])])];
     openModal('Ubah dasar tagihan & jasa hukum', `<form class="form" data-form="saveInvJasa" data-id="${i.id}">
