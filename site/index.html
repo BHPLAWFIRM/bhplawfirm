@@ -3232,12 +3232,13 @@ VIEWS.clients = () => {
 /* ---- Tagihan ---- */
 function invActions(i){
   const s = effInv(i); let a = '';
-  if (i.status === 'Batal') return `<div class="acts">${me.role === 'ma' ? btn('Aktifkan kembali', 'invRestore', {id:i.id}) + btn(ic('trash') + 'Hapus', 'invDel', {id:i.id}) : '<span class="sub">Dibatalkan</span>'}</div>`;
-  if (i.legacy && i.status === 'Lunas') return `<div class="acts">${me.role === 'ma' ? btn(ic('edit') + 'Ubah', 'paidEdit', {id:i.id}) + btn(ic('trash') + 'Hapus', 'invDel', {id:i.id}) : '<span class="sub">Tercatat</span>'}</div>`;
+  if (i.status === 'Batal') return `<div class="acts">${me.role === 'ma' ? btn('Aktifkan kembali', 'invRestore', {id:i.id}) + btn(ic('edit') + 'Ubah jasa', 'invJasa', {id:i.id}) + btn(ic('trash') + 'Hapus', 'invDel', {id:i.id}) : '<span class="sub">Dibatalkan</span>'}</div>`;
+  if (i.legacy && i.status === 'Lunas') return `<div class="acts">${me.role === 'ma' ? btn(ic('edit') + 'Ubah', 'paidEdit', {id:i.id}) + btn(ic('edit') + 'Ubah jasa', 'invJasa', {id:i.id}) + btn(ic('trash') + 'Hapus', 'invDel', {id:i.id}) : '<span class="sub">Tercatat</span>'}</div>`;
   if (me.role === 'ma' && ['Draft','Menunggu Persetujuan'].includes(i.status)) a += btn('Ubah', 'editInvoice', {id:i.id});
   if (me.role === 'ma' && i.status === 'Draft') a += btn('Ajukan ke MP', 'invSet', {id:i.id, s:'Menunggu Persetujuan'}, 'primary');
   if (me.role === 'mp' && i.status === 'Menunggu Persetujuan') a += btn('Kembalikan', 'invSet', {id:i.id, s:'Draft'}) + btn('Setujui & kirim', 'invSet', {id:i.id, s:'Terkirim'}, 'primary');
   if (i.status === 'Terkirim' && me.role !== 'associate') a += btn(ic('check') + 'Catat pembayaran', 'payMark', {inv:i.id}, 'primary');
+  if (me.role === 'ma' && ['Terkirim','Lunas'].includes(i.status)) a += btn(ic('edit') + 'Ubah jasa', 'invJasa', {id:i.id});
   if (me.role === 'ma' && ['Draft','Menunggu Persetujuan','Terkirim'].includes(i.status) && !payTotal(i)) a += btn('Batalkan invoice', 'invCancel', {id:i.id});
   if (i.status === 'Lunas' && me.role === 'ma') a += btn(ic('edit') + 'Ubah', 'paidEdit', {id:i.id}) + btn('Batalkan lunas', 'payUndo', {id:i.id});
   if (me.role !== 'associate' && ['Terkirim','Lunas'].includes(i.status)) a += btn(ic('mail') + 'Email', 'mailCompose', {tpl: s === 'Jatuh Tempo' ? 'reminder' : 'invoice', inv:i.id});
@@ -3269,7 +3270,7 @@ VIEWS.billing = () => {
     ${kpi('Lewat jatuh tempo', `<span class="${od.length ? 't-bad' : ''}">${rpS(sum(od, sisaOf))}</span>`, `${od.length} tagihan perlu ditindaklanjuti`)}
     ${kpi('Menunggu persetujuan MP', rpS(sum(aw, i => i.amount)), `${aw.length} tagihan`)}
   </div>
-  <div class="toolbar">${seg('invFilter', st, counts)}${sortSel('invSort', 'Tanggal perkara dimulai', 'Tanggal invoice terbaru')}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${seg('invKind', [['Semua','Semua jenis'],['BHP','BHP'],['NL','BHP-NL']])}<button class="btn" data-act="rekapOpen">${ic('download')}Rekap invoice (Excel)</button>${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn" data-act="legacyInv">${ic('clock')}Tagihan terdahulu</button><button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
+  <div class="toolbar">${seg('invFilter', st, counts)}${sortSel('invSort', 'Tanggal perkara dimulai', 'Tanggal invoice terbaru')}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${seg('invKind', [['Semua','Semua jenis'],['BHP','BHP'],['NL','BHP-NL']])}<button class="btn" data-act="rekapOpen">${ic('download')}Rekap invoice (Excel)</button>${me.role === 'ma' && S.invoices.length ? `<button class="btn" data-act="invDelAll" style="color:var(--bad)">${ic('trash')}Hapus semua tagihan</button>` : ''}${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn" data-act="legacyInv">${ic('clock')}Tagihan terdahulu</button><button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
   <section class="panel">${invoiceTable(list)}</section>`;
 };
 
@@ -4938,6 +4939,20 @@ const FORMS = {
     logAct(`mengubah tagihan lunas ${old}${no && no !== old ? ' menjadi ' + no : ''} (${client(i.clientId).name})`, {view:'billing', kind:'invoice'});
     done('Tagihan lunas diperbarui');
   },
+  saveInvJasa(d, f){ const i = S.invoices.find(x => x.id === f.dataset.id);
+    if (d.matterId !== (i.matterId || '') && i.termId) i.termId = '';
+    Object.assign(i, {basis:d.basis, matterId:d.matterId || '', kind:d.kind, desc:(d.desc || '').trim(), note:(d.note || '').trim()});
+    if (d.kind === 'nl') { i.pph = 0; i.dpp = i.billedAmount || i.amount; }
+    logAct(`mengubah dasar/jasa hukum invoice ${invNoTxt(i)} (${client(i.clientId).name})`, {view:'billing', kind:'invoice'});
+    done('Dasar tagihan dan jasa hukum diperbarui'); },
+  invDelAllOk(d){
+    if (String(d.confirm || '').trim().toUpperCase() !== 'HAPUS') { toast('Ketik HAPUS untuk mengonfirmasi.'); return; }
+    const sc = d.scope || 'all', hit = i => sc === 'all' ? true : sc === 'legacy' ? !!i.legacy : (i.issued || '').startsWith(sc.slice(1));
+    const n = S.invoices.filter(hit).length; if (!n) { toast('Tidak ada tagihan yang cocok.'); return; }
+    S.invoices = S.invoices.filter(i => !hit(i));
+    const what = sc === 'all' ? 'semua tagihan' : sc === 'legacy' ? 'semua tagihan terdahulu/hasil impor' : 'semua tagihan tahun ' + sc.slice(1);
+    logAct(`menghapus ${what} (${n} tagihan)`, {view:'billing', kind:'invoice'});
+    done(`${n} tagihan dihapus`); },
   invDelOk(d, f){ const i = S.invoices.find(x => x.id === f.dataset.id); if (!i) { closeModal(); return; }
     S.invoices = S.invoices.filter(x => x.id !== i.id);
     logAct(`menghapus tagihan ${invNoTxt(i)} (${client(i.clientId).name}, ${rpS(i.amount)})`, {view:'billing', kind:'invoice'});
@@ -5305,6 +5320,25 @@ const ACTS = {
   invRestore(d){ const i = S.invoices.find(x => x.id === d.id); if (i.termId && S.invoices.some(x => x.id !== i.id && x.termId === i.termId && x.status !== 'Batal')) { toast('Termin invoice ini sudah ditagih dengan invoice lain.'); return; }
     i.status = i.prevStatus || 'Terkirim'; delete i.prevStatus; delete i.cancelReason; delete i.cancelledOn; logAct(`mengaktifkan kembali invoice ${invNoTxt(i)}`, {view:'billing', kind:'invoice'}); save(); render(); toast('Invoice diaktifkan kembali'); },
   rekapOpen(){ rekapForm(); },
+  invJasa(d){ const i = S.invoices.find(x => x.id === d.id); const c = client(i.clientId); const ms = S.matters.filter(m => m.clientId === c.id);
+    const bases = [...new Set([...(c.engagement === 'Retainer' ? [retBasis(c)] : []), ...BASES, 'Fee jasa hukum', ...(i.basis ? [i.basis] : [])])];
+    openModal('Ubah dasar tagihan & jasa hukum', `<form class="form" data-form="saveInvJasa" data-id="${i.id}">
+      <div class="note"><b class="mono">${esc(invNoTxt(i))}</b> · ${esc(c.name)} · ${rp(i.amount)} · ${esc(effInv(i))}</div>
+      <div class="form-row"><div class="field"><label for="ij-b">Dasar tagihan</label><select id="ij-b" name="basis">${bases.map(b => `<option ${b === i.basis ? 'selected' : ''}>${esc(b)}</option>`).join('')}</select></div>
+      <div class="field"><label for="ij-m">Perkara</label><select id="ij-m" name="matterId"><option value="">Tanpa perkara</option>${ms.map(m => `<option value="${m.id}" ${m.id === i.matterId ? 'selected' : ''}>${esc(m.title)}</option>`).join('')}</select></div></div>
+      <div class="field"><label for="ij-k">Jenis invoice</label><select id="ij-k" name="kind"><option value="bhp" ${isNL(i) ? '' : 'selected'}>BHP · jasa hukum</option><option value="nl" ${isNL(i) ? 'selected' : ''}>BHP-NL · numpang lewat</option></select></div>
+      <div class="field"><label for="ij-d">Uraian jasa hukum</label><textarea id="ij-d" name="desc" rows="3" placeholder="mis. Legal Due Diligence Service Fee">${esc(i.desc || '')}</textarea></div>
+      <div class="field"><label for="ij-n">Keterangan <span class="sub">(opsional)</span></label><input id="ij-n" name="note" value="${esc(i.note || '')}" placeholder="mis. belum ada kabar"></div>
+      <p class="sub">Nilai, tanggal, dan status pembayaran tidak berubah.${i.termId ? ' Invoice ini terhubung ke termin; mengganti perkara melepas kaitannya.' : ''}</p>${foot('Simpan')}</form>`); },
+  invDelAll(){
+    const all = S.invoices.length, leg = S.invoices.filter(i => i.legacy).length, yrs = [...new Set(S.invoices.map(i => (i.issued || '').slice(0,4)).filter(Boolean))].sort().reverse();
+    const opt = (v, label, n, on) => `<label class="pm-opt"><input type="radio" name="scope" value="${v}" ${on ? 'checked' : ''}><span class="pm-box"><b>${label}</b><span>${n} tagihan</span></span></label>`;
+    openModal('Hapus semua tagihan', `<form class="form" data-form="invDelAllOk">
+      <div class="callout" style="background:#fdecec"><span style="color:var(--bad)">${ic('trash')}</span><div><b>Tindakan ini permanen dan tidak bisa dibatalkan.</b> Tagihan yang dihapus hilang dari daftar tagihan, omzet, piutang, penanda pembayaran klien, dan laporan. Termin yang terhubung kembali berstatus belum ditagih. Data klien dan perkara tidak ikut terhapus.</div></div>
+      <div class="field"><span class="lbl">Yang dihapus</span><div class="pm-opts" style="display:grid;gap:8px">${opt('all', 'Semua tagihan', all, true)}${leg ? opt('legacy', 'Hanya tagihan terdahulu dan hasil impor Excel', leg) : ''}${yrs.map(y => opt('y' + y, 'Semua tagihan tahun ' + y, S.invoices.filter(i => (i.issued || '').startsWith(y)).length)).join('')}</div></div>
+      <p class="sub">Sebelum menghapus, sebaiknya unduh arsipnya dulu: ${btn(ic('download') + 'Rekap invoice (Excel)', 'rekapOpen')}</p>
+      <div class="field"><label for="da-c">Ketik <b>HAPUS</b> untuk mengonfirmasi</label><input id="da-c" name="confirm" autocomplete="off" placeholder="HAPUS"></div>
+      <div class="form-foot"><button type="button" class="btn" data-act="closeModal">Batal</button><button type="submit" class="btn danger">Hapus tagihan</button></div></form>`); },
   invDel(d){ const i = S.invoices.find(x => x.id === d.id); const c = client(i.clientId);
     const real = !i.legacy && ['Terkirim','Lunas'].includes(i.status);
     openModal('Hapus tagihan?', `<form class="form" data-form="invDelOk" data-id="${i.id}">
