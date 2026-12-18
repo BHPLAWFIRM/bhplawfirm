@@ -1305,7 +1305,7 @@ const canUpdate = m => me.role !== 'mp';
 const SVC_PRESETS = {'Review & Drafting Dokumen':'dokumen', 'Legal Opinion':'opini', 'Konsultasi Hukum':'jam', 'Pendampingan Rapat / Negosiasi':'kali', 'Legal Due Diligence Ringan':'laporan'};
 const UNITS = ['dokumen','opini','jam','kali','laporan'];
 const STAGES = ['Perkara dibuka','Konsultasi awal','Somasi','Mediasi','Bipartit','Pendaftaran gugatan','Jawab-menjawab','Pembuktian','Kesimpulan','Putusan','Upaya hukum','Negosiasi','Review dokumen','Penyusunan laporan','Legal opinion','Menunggu dokumen klien','Rapat kreditur','Eksekusi','Selesai'];
-const termInv = t => S.invoices.find(i => i.termId === t.id);
+const termInv = t => S.invoices.find(i => i.termId === t.id && i.status !== 'Batal');
 /* Skema pembayaran retainer: per bulan (fee = per bulan) atau per termin (fee = nilai kontrak) */
 const payTerm = r => !!(r && r.pay === 'Termin');
 const retMonths = r => Math.max(1, Math.round(((new Date(r.end) - new Date(r.start)) / 864e5 + 1) / 30.44));
@@ -1321,11 +1321,19 @@ const feeStats = m => { const f = m.fee; if (!f) return null; const invs = f.ter
   return {total:f.total, billed:sum(invs, i => i.amount), paid:sum(invs.filter(i => i.status === 'Lunas'), i => i.amount), next:f.terms.find(t => !termInv(t))}; };
 const invNoTxt = i => i.no || 'Tanpa nomor invoice';
 const effInv = i => (i.status === 'Terkirim' && i.due < TODAY) ? 'Jatuh Tempo' : i.status;
+/* komponen tagihan: DPP, PPh 23, total invoice, pembayaran sebagian, invoice numpang lewat (BHP-NL) */
+const payTotal = i => sum(i.pays || [], p => p.amount);
+const sisaOf = i => i.status === 'Terkirim' ? Math.max(0, i.amount - payTotal(i)) : 0;
+const isNL = i => i.kind === 'nl';
+const ROMAN = ['I','II','III','IV','V','VI','VII','VIII','IX','X','XI','XII'];
+const dppOf = i => i.dpp || i.billedAmount || i.amount;
+const pphOf = i => i.pph || 0;
+function invCalc3(mode, input, pph){ const v = Math.round(+input || 0); const dpp = mode === 'dpp' ? v : Math.round(v / 0.98); const tax = pph ? Math.round(dpp * 0.02) : 0; return {dpp, pph:tax, total:dpp - tax}; }
 /* Penanda pembayaran klien: dari semua invoice yang sudah dikirim ke klien */
 const payMark = c => { const inv = S.invoices.filter(i => i.clientId === c.id);
   const un = inv.filter(i => i.status === 'Terkirim'), od = un.filter(i => i.due < TODAY), paid = inv.filter(i => i.status === 'Lunas');
-  if (od.length) return {t:'Lewat jatuh tempo', k:'bad', sub:`${od.length} invoice · ${rpS(sum(od, i => i.amount))}`};
-  if (un.length) return {t:'Belum dibayar', k:'warn', sub:`${un.length} invoice · ${rpS(sum(un, i => i.amount))}`};
+  if (od.length) return {t:'Lewat jatuh tempo', k:'bad', sub:`${od.length} invoice · ${rpS(sum(od, sisaOf))}`};
+  if (un.length) return {t:'Belum dibayar', k:'warn', sub:`${un.length} invoice · ${rpS(sum(un, sisaOf))}`};
   if (paid.length) return {t:'Lunas', k:'ok', sub:'Semua tagihan sudah dibayar'};
   return {t:'Belum ada tagihan', k:'', sub:''}; };
 /* Khusus retainer bulanan: status tagihan retainer bulan berjalan */
@@ -1401,7 +1409,7 @@ const LOGO = 'data:image/webp;base64,UklGRmJFAABXRUJQVlA4WAoAAAAQAAAA0QIAewAAQUx
 const LOGO_UDL = 'data:image/webp;base64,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';
 const LOGO_PERADI = 'data:image/webp;base64,UklGRjgtAABXRUJQVlA4WAoAAAAQAAAAkAEAXAAAQUxQSPYEAAABFyAWTPbnz5tGRIQDJYd240jMJ1DcVwDxPszQezbAB+Q4ubuGclU5+4j+T4D2T+Gluy8m7q5Xdm/2v1AH4844aLuvPIr76iPstjjzu6oXuKt+xXbJqUni0IpD3xSsisOQGmziFb8mpLqKDeCv4btcxEFcg9SX2SKBuCB29RIXmbjMFwVwAbsGdGbXeF4Xi57sDRwkVoDfUV4Q38HsF9iqLuCa+LIG4gZyEZ+Sk12nfYFrzotCyxNWfuSXxTtqwWU5+cIu0bJuRZimuIx39MquqoM2oQWXxZv8HT3ZF9WGlb/LNj3ZVbxQrHfWb2DWY9WyN239BZeUm3iPl6mlltfkL/VnqD7BSnYJ23eYpNpwUU6RXvKSf1coP6UUOcUV/gaX1Dt7g6c/5U/5M7/JpetqUa7/XOnPRBOfFZLY+RusXBnK0GflKyb1Zb3oOLC+yi7QnIv8CHWo3qb3reMdLAolXpO9FgvtX6oDrouPsBvIiamIfOXwPf0JnqBG/y70bXYJgNWqsYLv4NSvaxAHfVNq4sTqC/IzOPPJvyiuCoGLUGEJnu/Y2ysFaC7gKs8DJYS+IxZ5UKx3VmDqHd/QH9ELnzT1V/hCgF2kBk2J1GD1eZz5C1qFAHn7MyOtwfMrbNWXeULIy4ZWIbAr9IZ8Ic5iYwWRXtaK9ALUF/V7tK6XfKMGTy+1PD2nuiivqxc4s0WHAK9IYY+KyXKl0F22J2AVEqYKAa7NfbbV1BumUN+OGhAocTVqQHU3DwFxYgWYbjenBBWhxqe4nwJ8B54A99OAFagXocnuJpn6gIXfkppQEWpQA3FHIRY+WQG+ClUIKfWQPdXKle1akqXp8ZDUJill6UrX46k2uaSHBHiCLwo8DxKbrFJD3sIrrdLS5EOSC6+0CnloCJc8zQtVaDyFF3LFwmpKbIqjP/0pme988aelK4aULvdMG0M/rqHS5F6lUZOrnicNNhIbCSHAVua1KA0F8scrIR/5p40SJk7SRqkXWjWoQUMr1AdYubBihU8/Vg9x8KvHC2Pzzx/CKuT5O4UAIYQAK9BGT02loV+ETW0V+gmpJrHKXe1CLrU8kQpPiE2D54FNf1rl9CvXqjesRsk9sYOaHouSF1JiBZHYSKwhRBxUHJRciVXZKPlUwjXUIY/MTXqhCj2G8EJeaUrU4CsvQO1n5gt7yiVUuRjSSLVpqFw+Uht5xkmsFAK8MCWegNXmXhOwxlXE5Gl3VICamASEbrknCDWogXsCIifAJtskd2krPyjAN7qVBitwNXgCtrvVAutNTLorNZgKQhD3JEKAPQpQ4zfVnoAiAStslzZKWKJRwttLpUqTXNhIwxKV8I5EkglrT1SRKnWU2iptKisIhQDP0EmXfrx+J9d4HITcq+Rev2qVhiql9PzTxqN+bYxUWVrJvf5cpKZkCvkr7pXWC5Xa6s/VoyrNSzstTEOVNrRJe9TPQmrwRD2dpvWv/DH9CrUtfkz5h3xUp/lT+sdK7RlSDaG2krlSYzUOAC+sgRcGG4TKS1hhSuQjY8VCSBVqK6+0h1Ltmz6xwguw17zSBnJplPDq1WNREl4aUi7SNCptnDyqNgVqPAG90MILjRbWUXKvMlUZni68SPdSeyGNSqwjsY6UR1oJPxAIQmCvlLBEo4S3V5pXmioNkwtL0qbIhbD2RDWNqa1yV5GACN38ovV/YLprVlA4IBwoAAAwfgCdASqRAV0APikShkKhoQnFL1YMAUJZgZwLsA/Cv9M/5mlgY3/tP5Y9fpXXrn9z/cX+//uX8u9Xft/4k/tft07lOp/LC5e/4X9g/NL5f/43/P+wb9R+wB+p/7E+tL6jP7H/0Px0+AX9X/zn7Oe7d/hf+j/j/cf/R/9D+0XwBfzD+2/+/2tP9j///cV/bb/6+4j+2X/59nT/mfuH8IP9p/6X7j+1x//P+h7gH//9QD/78Rj/VPx4/Zj1J/p/9h/Hf9v/Mn9C/dvyo/ufsS/4fTI66PyX7W/pP7H55f7Pw1+KWoL+Vf0f/geGj/kdsHqf96/Yb2CPY/6L/uP75+8Xmt/1v5b+4n5d/X/+J7gH8f/nf+t9PP7h+wHlefSv8R/1/cA/h38+/1P9x/zX/j/yP0q/s//D/xf5Ve0H8j/tf/W/zP+j+QX+Ofzj/c/3D/M/tT///qI9fH7Eewn+o3/G/PZsz+Av53cSe212krx1uPKzKQWVCz2pvfFQJY0Z/di7WziBHeZnIDMo8i6+CxFbbBbI5I7KPdO0qzPZXsA/dk9I34zxbbjY92lPwzLpZbxZJsp0XIv8ToyhIRWTJusROitMI1Ru1EvdyM32ljBZAXe1UL09AFd+D/hw4pravWRzO6S9ay1AsZoUgrfrmVHGczMU5HgdRaAST/LHtkFDCt6IXB7LuIKUjKP4G+rD/+Ve0u46ECce3aZdXgkxTgRdXL4A77tiTE2ydPGGgN0Cz2P9GkKH2p4OG/pL5bnfu1PM2P71xpYTP/RWNYpYVTxaHJTtp+tatOmiSpqUZaIWtCnI38sR6H7k+336oRx+0+Vc5swlElk0qiuPOUfw24rtCfISb4YelHcM4rUSHDaLRZHPbVtD8jAoAfXFuRCD2rFnBdiVAr6S2l4Adw2GwZ//SBbBMNvo023N7DhCGORdwer6QCOK9z9BnznP9OppOYP0RZdDuKjh0z3J3N+/k+KLwjH8W4Gt40ZNf+phlPOb27VRaYklZUPu+f70UaBbnk1Q039zkU3B3hTNk6iHlB4wGAalFHRkHf5E53X7OStfQ91e6GDtgUqOFFtSj1+28LACziMZTJJ48P5iwfkiJ74SPgceAj/RW6GFi843wqic3i6Bpn/9b2T9p7Lc6aiD0icgM5bpKl/MnG4repilpjqCHtHzz+Pdn/aoRr0Rv2Ei5lDOQZoO4B5tKdHKMBVfZgjSmrOm9xz533PskPQzG6RLxx1bvelZhArHSTFuVWYFzmscl3smjmzSSSpYbG2cw5HJqojR0IUtDHel94dfr6LSDn7j0mcWkK7OAZzo4A+twXvH682YkXGSONuSNicMoG6f2bKZYquUKuNIAP40wBG/vlqf3FJqXZ68zihkp8MYALF05mePdH87S4uf+1SUMV+PuquHVoE3qIzkiLRe1CHxlXj+lrZsz5pflqhVEsYeR7e7scifeSeqvnY4wS/oQpYDUBFbAw9QkcPULowgHho3t5i0PfV7xBbd0nGOIYSvgYl8GLnYgKH/hg0lzj7S6/XrNJTXM8DwUZbNZkX3RzisYMcY9vDX8+LYONrVx1oDroyHTfXUu9MOl1tpLNj3y7XrJ3c0mZjBMd4JBhTOsYoQzXnWE69Vjhp9MLUF/tbbV0PVoYZ+kJMa6utMTf87hCL2FmLBTfNkOQB13EW1QrMRIkweQudflc5GizIqln4Bk4ByNUzUQPxyDUccZFDm78VyCZsxsQ7V0S395KnlrC1vRDE1LARTQip4zxN//ipi4p1sM0PJslHdKocEq4y6uq50LFTntOJ2aicvQWOjJplWIhKYAp4fZomLU+SyAM0xa6CIvlgHlfBp/B71832LJ7foCHgz84l45xn1wzDAU4AZNoe5Em4W5KzTctfnpLs2nik6uOPjCuc/T8ozny8T9BwAk+8rwVqo25n/2XAwXiXmO9BiaaYZvaO7a/pyARY5v/rgx3+49T7xUBD8PQ2p6Ww52G44BQhkuvdtLqCV4v/xDqgZOqYSeYdAXEw4kN4KVLoj5qgSORdeOVjlgxl/T4ujEY7TcBjABgmaeC4kLqLTEExzZpvJasNWAchggHQUj42mmqFWhctRMVgnGlWzs+99cF9JrOyDvO6BipHcNQ+hzhudz1Dm7wvX+tWMGZ7Q1f0+ZZqmBpPGU2T4hj6af0VXCFVa1V4sVDA8yKEDGdKOXi/aox2OppLociUSVdbwW1whfF/3JvPVxx5iCS4QYEj1VqcifQfr8INHH6WDvaVMlMcSflU/Mnyxzt2of0Ng16RW/isg6DXt7LAo8PODBNdrIOf8jL8HNCJSHE99Uy+OKpmJ5o0RQWdxzynJlq960RMP3bJo/1UplfFHcnzvGQw0pOvErUBDgBBqOwz4YQUWVfybJ43x0v5C8ilp/u0fJqCiZoI5E0Ce8by84hCntEFJvBbceKHVCNWWcAu0fWTnfNgmo9Ppah/GFc0MGtQ5+Pg8Fg8SDONEqfvacULFHBg8aAm4vQt9Q6GZTc6oI1ww0OwJGDUqePPSWOU3BW40NpSLpbtsh6BNGXgnSWSrKt3Ysw8tGU5TXmHgMRi5TLIcswxnqt7dupMY7ZVxnuk6JvYLygpD+UjKsGj6fyFOfNwTOVS2BbdvTGo9AucyUv7ly39EIH22fp92xbQQd+GWJW+ZtsulCa6TrqMGDGuW63SONXXygpQEP2Ir7CRvEcANeajzuuBB0f/vkWRdZcFXovCuWbjF/IGI80cYDNdav/jDrvyJxUpXZsZx5dFxL4eKeuom3svo6Ae4KUo5UJXn1Y5xNBrkknwpeKH+kOHUuH+HXZ0Q+tXPGPVn5Xq33mRoqwuaza/S4aE0yFDGLd4d9p8SIO3Md0mi/3L3f/UabaXCl80lYbaKXlIAh5pJWeGsS/75KXnjNcCf6R/mGv9xHUOXWPpqk07vxghSiTtUgEgR+vxFCBBOrvkAWwifPFk82ZyFuCGEgb7WhUzaHDlTd/4mm8wRFlSpiC/58yKDEikWZ8cIV+xrL6t2TbS2UcnPjgMLSxDdXNk9EDfgihMWjqAkLSv7YoOXs0+pgN03Er654pvgAJzb4D/1EtLTeARxLrv/G/8fJBI5szyqNzRgMM0JRZyU7X3xZIBv60EjnHwFEoCOAfzsiZNqXvrJHXR+SYFXfMU+jHJKcJhP1IHbXQ4u2ZM0RiosmkSStJwERzOf8tM/+DzBy+eCC16k0XpVyOZclOaOeDJ+gPjVuJ4BU1DWBcXOi8I/k2gaxcHmjeur3H/kaRUUfw5jBywf/jh47hlNY2h60WTwN+wIGfykkBFg24lUrIcaFeQ+BJXUv/JHcbPC10e6IgF+HmTQf7db9cnBkpEGZyQIZO4LYCjxV0X0+f2HoEXDH+fZbuVPqHSl1M/rOw/ZFwcfo9z+biGn0TheywoeYI6YUWIICCoHjT9Of1/7FwP+HFzLDSScMqr1CqFy1Lek9UCAyRUiF9+KaFcM3GDMLxKlE0qCvpI36seSnuWb6c+ZdcBSBbdCssfkWDiBD/nHnuNIX4Ib/sOs+03P4s+WqQKFQpAQ4AROERZASV/yqqKvMKYrbWEh7cxWB8iiKT3bUkYPHLIm8M5c27E8OBjZ+HmI6uaMpBzAZuFRnsdZmK/hisb3EpMP5NfIu33nJSWYGwEqtd57m5Hq9vgjRLhW/0pM+xBzLVE5WMgo0QVviUO3evv24aTyQmp5JtrHAE/dlmTv+6CqACD8JkbtdgSfVL2amBm2etCJMkbWZvps4OzDDXUdXaeNgcN+yZv8GZpfN8rO4przJbeQw5PuBTFbDnCZWdnQxxSMztwt8thLG4KN0EAPf/amemQ8nUKehRwfhDKrB9XodGOmYYloqoiJdlQ4PWiQcUT8tmu5+0FsBGbNV+Y9P3KoZvgaawG9Be4V5nnXhsoW8z7Efexz4g5y/5pYMiOg+HxEfoKvxcVudcgt5kjBei/e/xukpxmIvQfZLZSI9yeXOJWSDXIDuUtPtZgZdc9+4D04YQgmVt0wQSVMu/qxRERGz3s6WXN5HNKskANTO0syv+wGzCfPIRaJw5Zsm07AD8lU+rH91Jqm5oIv4pBGIVygV0fVLPmn3V+VkVyWN4HwAKwBULpvjyLMo42p5adBNyW9wyxHZBPAzkBwAfv1wAe7/wIEu9sm/RQEt/QntroTn8KYfQ4l+eSdS6muAKb9qAt/Uqeo0uDACJxKpikcDfsL3xI7VFQM/0fbB0MZi5NVb6+VjR6Ow4YN949wJ0te2+Y9y5DMT9rBqRBMI4J7Wyg0197ynTwiaQSmkjgSlc3uwgfmJUeRe/Ebp7p9dm9elrvZFZLlfeqXa1EW5g0BLB5YTI4lDYbw4TSeZ90dX58NCpCwaxF9pp3MgHijT7ace846xg4aK8c3jB+OqFIHCFpF6Yy/BMTnMUW5LHZfuW3ji+UqYiy3aPSLo3Dkj9Jc5nDyVwlZqDCKm8dFRHfMhwRpYsTtqy3IfuNfsr0fya38UcoYLLAiXJnLNm6vw7OMB/Gqb+LnqMMtoorrsIJPtL90XkH08sb4hY6iQDOiXXQdFOnxwX4aI/3Bf3RV5Ya5/RG1P4Od9oSq3CMwMWziSiDEiEtEGlwDhTmnHu1PlZYbVQIOnljkRNio3qHzw48tDkcqQxQf+D3XU3m2rQ0q+2Ts/kRV8GfHOgPRWRvN+vzJNZCYPcSu8lXJVuchgqIrEwHqZmL3DE4q2rBtfCxr12W9hiQSP7ac+v3BtQWcd541CZlHC8PT1d5Jm2hqQPhhnJeMGHmiB7yOA7BfPh2z6i5C1/xIa4HIYwHBIwjgyRd9mfMd0/JBI1H5Pc4CXPu+b4SBlcXFT9zNqMendF53GS1mdpxxkSHfVCrdhktOSijDcTp4G1k+3hxJaFh7OcYAMRKKStLWj06wPf+BF0kmjoUsPTzlFQs1KkoyasNMckWc8X++PZL+AURcQk9+BxXI3jwfA3+zvrbB+cmU/6tldDCXs8yEuLni65avX5AohiaIxdyVVjFJEU8F02Kb3SdBgvnFUXZHPAN8Bm8Is/QmfXAz6RZi21YY2jSrMDAKDSHfGn1+JIJbOHyOD4w4pSYDMiGbyGBJHTjZyIUv7jAPaw+Ozpk/0dknvhmrefQOqoyRjq/sDwyAtC48qec0QlZBWp/ye3cb5uwCTWrxoE3EYU33ZWX9cnS8sWw5Y4rvhNpWuArGfrX1qMAmFpMN+U5be9aKw3z+R2tw6dliP5w+p/8ZArfSePPg7BRrzoENdabuTvdbfILgE3gJYPY7nNowhU+SNHanZf9NY85vwXF54Dpn3Dr0uXf0FkV3ZIu533ye3bt0rx7Y4TJOIkTlAUNl92J/svkTOho9m6vnEYWGHu4irE70KGuLr3fg33FEBQXPqBOJvwYZGSAl/quhBY3RYtFyOPGdealpxlDH83EGTJJ5uGCaOjS5g03mYSfmpv07eKcd3CWRYpYQQ6YiiaK/o7XEbKMrH0cSQDDVyYHEnSCOIDvbNBlS7PHLDu5Ez4MvzoXxLuxlGBj8ZXhLQc9hIChZip2vW/kpwqBoQzi75X08yUb0vJo0Ldxtsm8Mz5dEunDaLx6TVeRcHryP8gNkXMlsilzBB96lcexRh//fT4r9anuu5xwrCQehPY9+NvhQA4+TI2h2XGlvYKHPtrIldX7mgI5DAPXZYfyrWGINpVYZyzhJpCwgC5d6h9vRMmasSCtyOKDviJ0+AtztUBLZtg4ogzZ6VDCKi5/9ZTNSc6W/nr8yJf7GSU1wT8TAZZof1T08qLiysamfYBNVzgu3h8B1frwQXNkzobT8PjqrboSOyGUQ5QLHBbE8f1Trloj1dyZL+7mL0QWLHc1ssuai1asVqLa2oUy2EMjKYJMQ/G4y5RcoG6D7YzL+b7ZV4aQGm61vC/5xMO3OKGuzay1bGsI69U8sGYDJsnFOGeSmw8P3lDe8E9F4Bp6BMD6tPjLgukEG5mE3yfDel5Ont08/DGQkTH4d2fohG4c5+LBrX2kUq0dakBXaI9NLqivLyd2bMA6QVTuIuUIREoPVkxTmijqJuhjULajbLydILTua0luGxvAQUKumanzyViJhtkV/hd3EHOMgLXMmh1P+I/gsFdj0WZ4VUCyQXEZ5DRCKzoPp9N8cPF4zEzDQPN7+19a0FvL9j2lNI/lsvgf5uQUtyYlySFpI36wwu+bDTcfoGRWFg/uws5iEqL5SORpXoZ1Hu6O/zcrrvQ3z74u8VAHApiWe465ozWwAc961xYZs+dc05SEWp2XfYmkfLB//kSCq2QVBogeiE4P1WReh9/xzDtbXcCBKFSZVxMyFUnhnHjuB0ZAWWLhm9eiTYwfte9nB1a+a13hIIv1vChrsQlbz5fQzTWtGkH0Y029SQAquwXAcNee4G3Rm7OxIFfpEsZepsWkrcii/DA/zw7sK97K6exDjIk/d6Se+jbIaaYdPaAVmmjVbTXxpJV2/tCMxNZx+tXqskMiaR/AJZ7bOqaTCzJuHhy3Wi/K2DQxNFSOcSAj7ZaNT98nqlouXmHO80u0tE+qlcrCXTbBwz1pDhtTjHauJmzzirmBlfBvpYTSayVyfmDimCHLhNd1Wh/hW1X7E1Ho7CsP+SbPcZyH6Yu57Iq9dreatiFtoloJ+d5XX3RtG7F13viJNQ/FCcPnbfT0jEPqYW+LQJhdXtzp5+O6wWulPeg94OR73yj1znvtBHMxwoCNsYfDV3veghSa20B9rrI+P4BuMuuR9KkPHtlmXtp0PeChy4yl+VRCXExq3hISpZWGwEj0odQbvpQ23Ie5/peG3HAwo8fiabiGNqmy64xhANQTS7tzD4DUx7kT+BibmNEU8NyB1s0lBO7xwo8F2meTA6TY3ypYD+dhG9ZffrceRkgwb3U1B2TVerhv4wrTrTnhugGG0lySWLsNbkQL/8Lq/7rQyFqZZxqn1Me4EX1m8ORosDDYr3hFbiQ+9WGyrL1Vtlx7OgWblxHzfsD6XTTko3ZgIxGs0oAQUa7sMnV6UXG28lCFytU6dssxstRmFdgCgFG/NEcMV0g8eIJCk5oFyiHhuwtahwOAtdbr/bdgzOhHm5PFt1y4VHQTuNPZJ+lDaWCYDKFlyjdIdMaddsqu8mSgNkS7lnl+IO2momv+lKB9n851+uWXaZFY/nfGQog20Mtnt88ngLnTmd5AO91wfY7zqU8IcMCo10oEzEeFta0nBvQ+J8lbGfgZA6mCF0wAtxSFNLz4eLh6O3Ef7Z5WMIuEE1bFgV3layO6uXYMThPlNKUMvZHJYXV3yDrNRyvgTq9rL9GO14uuHLKcODE/nGv4+ngLEMvQ35+RxqPhd4lC/svGMLGOq+YHE93kb4PwltC0pZoO8E4DuWrIwCq9R5W2xsfQ8VGd4Q3asezdEfbf/w1S6jMX5TuBJfcBkGBmPIYkecqoqU+ocK2eFBpDIPmlLSb+V1ikwO083Hwbw3m9SzF3jSwO07kpyCVRIKp1P46J1S2hd/1F/sQWvS1yKqKeXTryF9wTUQRrFU8Z1oDZsVq+lJpbMtes74DEkzMJQfpzZo78YVq7yqcVW65tTH98Z/x7sLyBZMtWHKrlbXsFib5hAfDw8p8/aGZA5pZWKHIpTJ6q0rNzOeL61oUJpY1EC7TE8BxmvD34230mvt4kvGcUXuLyR+qA8jjCtXt/z+dpjfas8OjlPxEOkzm41g54+rc+mLbhnWlgRtZgg3iipH4AUAhgcqDvYMQCanwr4gMHhaHVxIF6IUzLfI6T+UL+SkNa52o+T4Dzc6/q0T4UVrNKGyhOBFt+XnhrO3BJw9Klk/IgkYCUXWrESOe3Ol84TqAo2kSVygWEUgEOTSViRT/YBSil7lr7hxpf87gRPgE9sV3L5pGPtD3hZCnnBfz6IFQgKOLv6ZrPHUj8hNbkCGM23iyB3d+OcFJZBfA2praYkOY/uuIkT13RDKMe/xYT1adoERyb8BKc3nZajmxBX/huJwMj+NFclGV4wzQpdjMFIo1X/Tn6N9qeMigpmkTm2brARQOqhEupIvV4MLn0XAMtjDbrmki/V+5r/lGPRwy8YTTbu/IOpDXbXLJ+Oj7MqjSKURSvQrLmB51ITL1T0DP7RFZFGk0OWLCK2iFnFxqeBYBb+P5zT40xHjUtmXq0LsaCEhuBsNRfTpoaYTgP9viaj3WJ4+HuFO8LJ2XaBjVVyYOx1r+8sRIny6cvDSdckdkwk7H3xbUVd93NqbJpWDCYTBKGLiSzvMVsYHMEkoKfPHr/kibjznAOiK49XB7X5lx+Jx3o72EsTUCs6HG/mZsU/6YRQZx2BT6F1Ws9E2CGyAmw1ZtspZYoeDB/8CDxQCz9zrsUA161Ui/nv9KpCXIOPihzdomL+CsyiY04vjSB9Cuv1mEJ772UJ55SJPlx73DoAD3AXe5hMaOpcjzy+JuKua2c/cNjahrdtYMnMNPEpxcEDCnqPWh+yI4vefVl6e+j7NUiIULQBm23s2itsiN407IncRFEL8w7C5P/tOmAjkwCw//efol/dFnkbTPsUAK47+BEks8EsdaXL/ACbJ8/so5henRokOQApTsmMYV1GHNiU4FWTHXY3MC6QSBtRDIfrnoFy3+BP5JdpdY/Btk30QSPj1sPtLo5Z3bFO6sxu/Q6Z/tGH8lkmI7DH0rWeQpGcFaMTR2cbShG8OiylxgSS+UnftOwgxiTjBmvlNkYpaR14X2/GuZ7wKNwqiXO4McjIS/F2agjyUNcM2i7oLRGImBaCN+nZ6SRQx+HZ02ZTApXQTexDO0OwAZ33mmP2x/OuLJTD/4xuUEv0ZN0lb8p6wRKuogj4p88Ea2v8sl+teFvbvZDrBn48+7iFvhuqzzqWA/IIFRoyikqkX7H+kZ7T0lxNkcRH7+Bs4Yq157MVuOTRjk3tDhTjuMAsMx74Z1iS58ZqvGG4JCpbBpj426YZtXRISg93bw5+yRdZMfrcxnkjrCcONrX8Hfaipl4mfh5+5D5lDs1a1V2tlB6LP+OMoCZeMujsQpNCIzE+EO+B5DqhUF8NWlSysL1pFvcmxcwlwxAehnN1RxDwOf/z847rMBWkM5S3iseOhnxFCHOpVyGm3SPvGcnMxMZCsOGVez/WnY+X2um6ZQLjrdyH6lE0q/SQzQmgMyJp+mI+sueENtjPj/mQCFjTQ9bJZwcadxxp37x/DINqs+bf02JyHky8tEbwT0gRWRg8+gI3vcqQ5Quq842FxG23TiGNc7ifXwHwoZ8zGt3L/5cbMhTqs6psSYtCWSkS5MvX3b1T3qn9PCzZKM/n6kMTKgzWVZR0bbuts/jWCNhXmZY0E2vNHG7xr8MPGa1diiufVSQJ3U/EvofJ9wOiYbKIHM7SpH4oUXhVjW+Cxh49899GD0cX55CjDLsm+D2gY5yfgVZKxhrKn82Ym9GX0E9jO8g4hXAzgmDUimaATkqqpsCLdF8ZtiXlhfUEhqkTljRbpjRf25JVMIixwETa0/IDSwzrkQCkhk0Kvxc36jHkRE/Q5zOTfgvwceDscJLLVXYp5Xr5vvTvmdNwyK94PgTLH45GsV+k9Mi8HZmMg/KIX/o/upCqVkJuULrO55n8S/eHQ3lbFej4wzn9v3dVQZ3tTXH0D1sMpKIos8x4S6a1JNd3aSo3RDE8UQCLTO/7LjEmUgBF61qE5yRBjxOaHxaxyuvaGr2nxPvkfQi7Z5EguVQ2wjH8JL7a6XCmNIn+EXiUywVlLSr+SwyH4z5wW/IO69LxAygLGSbBnGXPlizoSF6Djf9WSkO4xhLQpbZ8IN350VCBJpHwYMSmlmBL0R4uol0OCTzHgzPhsccMvWj1oid2xZYNyALMq/wqBziD8EFWOv1DFoEacb6T4eMTufS7ivef+oIbfLfBJVerT4fkCKkYS/ufroFy2hr/P/NHltZp2dNsipDHpeVPzdZ8Kfj9zt/feIinnDE1sVbzoo6NSPEHOrTbEGQhY58I/EP2+4lPnJ92SNnDU/W6aJ5tYiCc7zHoCoYkoI9qUO+RCHp+fn4EYSdrEeJ1nscnwwz7umKzFemhmg0m5jcBNDz2ax5sN5xr92rsxyLVWwS4amzWwYaQ5jZb65bqV//1lQ14hlAuL8XrhPlwxrlDbEBO6QFzNv3uriDZ2uudOuAZPGj8rgY9m2QOveZu+7lb4KQ7bcAXQrtcNYLc2UMZSK6IoO9FxLQpThI2zss9iabrN3Zub0Jzvdz2PBEsZfOPCO/AM566GB9DGUu2dqJ/d8AP1GbiR6o9wuNmSOKIhfBfh48ZeutyEOcYU3tTWnMD2OfC8G/gjg1J32UTXYXV1Sv4aMa0esu2ZkwoAOjfoB/zJv8FfNNyWvEflDIiDvGQhCsw+NvBWAPMcYFYQDFI/g+us5AiHspc1K+ur8Q/rAkQp61PKWXekfBY7TgIQvXZXr7ai2/HYBJjoSy5ejV+9mk/fijiyac0b/Q2DxGO0OycHw3DtDZhZvLeh4+S6dBgbvq2vzSHaECLiASna4keTN5Aoa7ySH3+/ctrKwPfHpcLupgFOYpzHYl5PEM9R4L/xWAY432bgPtGbHzmJ9+tNzRh/gXjHwVdSLx9yhm1VIIOK+OXcGWtwIFAToQL7MGEz6975Hpw523fnYlMBmCJZ3NvNeO3hE7Qf0JMNgZJzYuTFsZQKpcJzWlUkFjufVZp+yShqKlZt19AER8DhS6ZaWaxhElLzgMlmTGNDgAMwR8F5ptnpKL/jhD98+ClGn486szUfVpRbqn5XuJtNpDD0BYicBsmJANJvNLtDRflUPGsjsoNzuzRP1f1GUNRlbJ0ZVYLwlsVyPBxvlTCvuNiOnNln3fch1I7MX4YbkqRxrE0aD/YS2XYfPNUd1/tnbcSYX394em/vDtvHN8vdDxAmmsWOYqOZJ2pBUfyrwusFwHIXybZpfRo3x99XoJUG7gaMpgL7cQ8OATNH+dgmMludZmyjfqg/7ov/o/gljzWPFZSKAIt1p4eQ2f514bcYIWXW07ZaWQY74qOYxTcDVCG07tReWkJmEF4lI+ljp6lvJ7WN+eBBgyGbw6+4vSJIsI1CJ70gVdbU8blfmZkceIIbx0MmIMXLCUGXOPel/TEsL+Kner3+vRwCTjeorixFkDz+MFC7+eYJSP1bp6CotyB2XUl8jsj4nFFyqemMjIZ1rRdZk23LZaj4NCixuMY+PUCvkK/p6sA8O6r044yUWSmqAYGFEZ+oUKX3uF+vXxEi78gHowQq7wis0QiPc4uqrToJUMjSv3WyVbBOzFd7HhTsR1fs71p5G/rylzT7L0LOaEm6ku1cjc2sZ+e7SfcKSx2CK5aZygqK5047nzx0+d93C8yI9nLC1w+VaJYDzJMyZQP1fMUX179J/toCJuJHbyJT6zBuIhsLNxs7TtlVUzY37cIECx3Ijjm+SS6DOxh29NjgL16+Ery0lx/4ifnwP3fkqmfrCQs0EEZJAy70DrC3Wyf1+7KT41J/63yqn0NpUZGckdlNxOBc4p1uo9xCdjfhWn3NijPWi5qetI2ktlAJg1FA16Pu0kxA8Jllkk8mWgdB5v98m6zKv5GtkjYkjOR/cOrRPvgHvYcb94vuBlaYpt47dYw+kTkI1iJnzPRrNEPSDM9l7f3UmSUTNE9X/xrDBkgkRDE5Cd/hlpirdQhq5c7cQ1TCOYveMYqKYWBbGUwbuj1dalY0Hm4hGCxofE1xEUZtqWqz6Iz1ITxYH6zc1aztOTTXJNwGWCCNKpoO8jvZCJYfR7e/aSv8AcwysyP8DC6iW8fLUocLo16iOP1l3q99p37srj4vW52Jo9W5Fpq6T3/j1GcTcPIb0f3p3wkEaA2zm9lEfZvhIJCPMszJ+jviiWCoicMjlwRoFuMeRHCkAM29NIXF4BfsD4XLfgXRQyucUC1tYFIDCxljY6saD8tcKgYf1AKYvS0YRvue4TCXoybEz6t9ixF5+l8gj68hcbrFnlDssg0H1k1zOUcsBenX3GHRq2csyGPc02qaZtJP6b8Xt2Sz5gf8qcbjc2mrPpwuCWHQWzBG2Bvkil+fR0qGBxHC52A6UEsTVC4XxdTpbTAiNhAcNo01XAAiRisv2vrqJbkbksvBJy+0KwSZc/2M9npGPRRJdp8lZ01MgxX/oQaxelTx0rybHAYkac8nExdWhMOXC+VwkjfrcIgmkefsyzgvo4DT/0YS4jFuLZY7iBbjXLF36zQi9YDUQHa2++8CIozLT6jmFB34Jefc7r2kewfaoeXWrD7Dlj/mupRDAsa3Mq9EuXmJTB09OG0xRRWxm00hr7irekuBTQNYeetu8VJdoTL/LAxjZQiD2/av9bBHj3qiD3rrqh4qrScPdcEnLy/E9I4bxdN8gDVUocnp/jlFknnM9494YiwPH4i75QqiEjgbVnR8vWG3PIHophKqZT8r2ye+jzF6yFSoidB7y5RJQxV+482wPFY3rDkj7CVckDaH+G7ow3bI1f5Gmo2Do2yBlBXbbVVZOvas3hA2JVVrpxuM2FGneh+8T2/BrnZM2+T79L2CmGH6Y3G2SMy/DiFYml0ln7WVuaBINdVZJtwH2/QUWs4+p7yv2nyss/crqg5owAz3u6wPgvUPIjzYtnaEZov9SnaefL30JgrgguPoKh+eCYsxOh8MogLavrFZTlL/6jTN/RH3VFiYgv6L6Zj6iD4ySqS4jSrmH3wQbwxvGDaNuS+tZXPzHYUI38TBl5K2QXjAfei6e3X277D+wwaHU1LokYqD2m0VULtHVLYQexiZlKLVsCX8J4W1aNTMsDcy+67uewPOt+k84fEG9Wj2EmbKKQkF/pcvgp2eZPB6gYq9xW/TdicWuFuA1VT96xQfPQdIZ45nhU45Q1TuciayPPRIQiN5pqbVOGQSYXSouLjmQ1LqEhYoQqTA3lvvZrg7dwNVfdgNu2gcGdLSkGHTyOUGaAHLBVxmAHmKQtPl3TpggLhaDjyKimX6/hcvai/tL3iHrPzDz0u0hOOzDjroGwjT1eqml9INzWHUJ6Wh93nHV+JRFLwo82q/WxQsFZegDE7G0UqNTl+HbjVjscWYlwkaGLIvW+DGWxlpGLurjkE5nFA6uCaBv5ueTTjgroE9lg76UfyiAt7vQ0/mnZKryHMXQIPANzhP1ZM6eiDyDN2eCOyc2BMF/eR/s4FoLMB1OFZcZlvC+684La6beaNTT1ik2K+1o08K/kCJEbUxvprL604tm4C/IoWS2HTcDX2I4mk9ppFHW8z04g/7DEmiAEEg3yPtOvyJcd/t8IAjkqhLZoREirC1eqtNPF4rDytpYm1y54h2n3If8FegHZ1Xxk9zXcxOVhlqGFycrGZiV90FCjuMIUXSoHnPq8KmqXvmauEcPkhNH8/YTd0WdKEYqR739oubxdrhzxdd1qsmW/QenqIuiYoOVafwMwvI5BGQa8xH6yeQyXGW9P/KzCAnN/x80Q+1UHdQa/SGsSlvGekNghEd9EeDPwqIvj0z//SoxmpyBz/hXk60NpnY5FJzLNOdaARkCfx2qr/PDOvUeg9qPw+qiIgCWqNz1dzLjtc66Aqlm5cWaMLFrGncAwHSlRotaO9KWQOYfRvtYJJPuCPiC8cEyHZPkEJrAGEPooyf0jJlEIEFLFSGDwf8O3aPujum4u21y1y8AxAGw+IN0RzMOE+l3nrWOBWjm4Cjs8XHWS3uriZRguCrgAAAA==';
 /* ============ UI atoms ============ */
-const PILL = {'Diterima':'ok','Aktif':'ok','Menunggu':'warn','On Hold':'hold','Selesai':'','Belum Mulai':'','Dikerjakan':'info','Review':'warn','Draft':'','Diajukan':'info','Disetujui':'ok','Ditolak':'bad','Menunggu Persetujuan':'warn','Terkirim':'info','Lunas':'ok','Jatuh Tempo':'bad','Clear':'ok','Konflik':'bad','Tinggi':'bad','Sedang':'warn','Rendah':'','Nonaktif':'','Sidang':'brass','Diganti':'','Dibatalkan':'','Belum ditagih':'','Sekaligus':'info','Bertahap':'acc','Rencana':'info','Ditunda':'warn','Sudah dikirim':'ok','Belum dikirim':'bad','Terlambat dikirim':'warn','Retainer':'acc','Case per Case':'info','Kontrak aktif':'ok','Segera berakhir':'warn','Kontrak berakhir':'bad','Belum mulai':'','Managing Partner':'brass','Managing Associate':'acc','Senior Associate':'info','Rapat':'info','Tenggat':'bad','Klien':'ok'};
+const PILL = {'Diterima':'ok','Aktif':'ok','Menunggu':'warn','On Hold':'hold','Selesai':'','Belum Mulai':'','Dikerjakan':'info','Review':'warn','Draft':'','Diajukan':'info','Disetujui':'ok','Ditolak':'bad','Menunggu Persetujuan':'warn','Terkirim':'info','Lunas':'ok','Jatuh Tempo':'bad','Batal':'','Clear':'ok','Konflik':'bad','Tinggi':'bad','Sedang':'warn','Rendah':'','Nonaktif':'','Sidang':'brass','Diganti':'','Dibatalkan':'','Belum ditagih':'','Sekaligus':'info','Bertahap':'acc','Rencana':'info','Ditunda':'warn','Sudah dikirim':'ok','Belum dikirim':'bad','Terlambat dikirim':'warn','Retainer':'acc','Case per Case':'info','Kontrak aktif':'ok','Segera berakhir':'warn','Kontrak berakhir':'bad','Belum mulai':'','Managing Partner':'brass','Managing Associate':'acc','Senior Associate':'info','Rapat':'info','Tenggat':'bad','Klien':'ok'};
 const pill = s => `<span class="pill ${PILL[s] ?? ''}">${esc(s)}</span>`;
 const av = id => { const u = user(id); return `<span class="av ${u && u.role !== 'associate' ? 'b' : ''}" title="${esc(u ? u.short : '')}">${initials(u)}</span>`; };
 const avStack = ids => `<span class="av-stack">${[...new Set(ids)].map(av).join('')}</span>`;
@@ -1466,7 +1474,7 @@ function hbars(rows, fmt){
 }
 
 /* ============ UI state ============ */
-const ui = {mSort:'def', tSort:'def', cSort:'def', invSort:'def', propSort:'def', taskSort:'def', qSort:'def', view:'dashboard', mFilter:'Aktif', mQuery:'', taskWho:'all', dTab:'mine', dDate:NEXT_WD, invFilter:'Semua', taskStatus:'Terbuka', taskQ:'', navMore:false, dashMore:false, propSel:[], propFilter:'Semua', propQ:'', chatCh:'umum', chatOpen:false, chatDraft:'', chatUrl:'', chatLink:false, wk:weekStart, bTab:'inv', tFilter:'Semua', tStatus:'Berjalan', tQuery:'', qMonth:TODAY.slice(0,7), qClient:'all', invCat:'Semua', cFilter:'Semua', docMatter:'all', calMonth:null, calSel:TODAY, navOpen:false, loginErr:'', loginUser:''};
+const ui = {invKind:'Semua', mSort:'def', tSort:'def', cSort:'def', invSort:'def', propSort:'def', taskSort:'def', qSort:'def', view:'dashboard', mFilter:'Aktif', mQuery:'', taskWho:'all', dTab:'mine', dDate:NEXT_WD, invFilter:'Semua', taskStatus:'Terbuka', taskQ:'', navMore:false, dashMore:false, propSel:[], propFilter:'Semua', propQ:'', chatCh:'umum', chatOpen:false, chatDraft:'', chatUrl:'', chatLink:false, wk:weekStart, bTab:'inv', tFilter:'Semua', tStatus:'Berjalan', tQuery:'', qMonth:TODAY.slice(0,7), qClient:'all', invCat:'Semua', cFilter:'Semua', docMatter:'all', calMonth:null, calSel:TODAY, navOpen:false, loginErr:'', loginUser:''};
 SORT_KEYS.forEach(k => { if (SORT_SAVED[k]) ui[k] = SORT_SAVED[k]; });
 
 const PAGE_DESC = {
@@ -1695,7 +1703,7 @@ function todos(){
   if (me.role === 'mp') {
     const inv = S.invoices.filter(i => i.status === 'Menunggu Persetujuan'); if (inv.length) add('warn','receipt', `${inv.length} tagihan menunggu persetujuan Anda`, rpS(sum(inv, i => i.amount)), 'go', {v:'approvals'}, 'Setujui');
     const pic = pending().pic; if (pic) add('warn','users', `${pic} usulan PIC menunggu persetujuan Anda`, 'Dari Managing Associate', 'go', {v:'approvals'}, 'Tinjau');
-    const od = S.invoices.filter(i => effInv(i) === 'Jatuh Tempo'); if (od.length) add('bad','receipt', `${od.length} tagihan klien lewat jatuh tempo`, rpS(sum(od, i => i.amount)) + ' belum dibayar', 'go', {v:'billing'}, 'Lihat');
+    const od = S.invoices.filter(i => effInv(i) === 'Jatuh Tempo'); if (od.length) add('bad','receipt', `${od.length} tagihan klien lewat jatuh tempo`, rpS(sum(od, sisaOf)) + ' belum dibayar', 'go', {v:'billing'}, 'Lihat');
   }
   const ag = evVisible().filter(e => e.date === TODAY && e.type === 'Sidang'); if (ag.length) add('info','calendar', `${ag.length} sidang hari ini`, ag.map(e => e.time + ' ' + e.title).join(' · '), 'go', {v:'calendar'}, 'Lihat jadwal');
   return T;
@@ -1777,7 +1785,7 @@ function approvalsMini(){
 function revenueByMonth(n){
   const out = [];
   for (let i = n-1; i >= 0; i--) { const d = new Date(T0.getFullYear(), T0.getMonth()-i, 1); const key = iso(d).slice(0,7);
-    out.push({l: d.toLocaleDateString('id-ID',{month:'short'}), v: sum(S.invoices.filter(x => x.status === 'Lunas' && x.paidOn && x.paidOn.slice(0,7) === key), x => x.amount)}); }
+    out.push({l: d.toLocaleDateString('id-ID',{month:'short'}), v: sum(S.invoices.filter(x => x.status === 'Lunas' && !isNL(x) && x.paidOn && x.paidOn.slice(0,7) === key), x => x.amount)}); }
   return out;
 }
 function dashMP(){
@@ -1788,12 +1796,12 @@ function dashMP(){
   const awaiting = S.invoices.filter(i => i.status === 'Menunggu Persetujuan');
   const areas = {}; S.matters.filter(m => m.status === 'Aktif').forEach(m => areas[m.area] = (areas[m.area] || 0) + 1);
   const yr = String(T0.getFullYear());
-  const byClient = {}; S.invoices.filter(i => i.status === 'Lunas' && i.paidOn.startsWith(yr)).forEach(i => byClient[i.clientId] = (byClient[i.clientId] || 0) + i.amount);
+  const byClient = {}; S.invoices.filter(i => i.status === 'Lunas' && !isNL(i) && i.paidOn.startsWith(yr)).forEach(i => byClient[i.clientId] = (byClient[i.clientId] || 0) + i.amount);
   const delta = prev ? (cur - prev) / prev : 0;
   return `${hello(`${awaiting.length} tagihan senilai ${rpS(sum(awaiting, i => i.amount))} dan ${pending().pic} usulan PIC menunggu persetujuan Anda.`)}
   <div class="kpis">
     ${kpi('Pendapatan diterima bulan ini', rpS(cur), `<span class="${delta >= 0 ? 't-ok' : 't-bad'}">${delta >= 0 ? '▲' : '▼'} ${Math.abs(delta*100).toFixed(0)}% dari bulan lalu</span>`)}
-    ${kpi('Piutang berjalan', rpS(sum(ar, i => i.amount)), od.length ? `<span class="t-bad">${od.length} tagihan lewat jatuh tempo (${rpS(sum(od, i => i.amount))})</span>` : 'Tidak ada yang lewat jatuh tempo')}
+    ${kpi('Piutang berjalan', rpS(sum(ar, sisaOf)), od.length ? `<span class="t-bad">${od.length} tagihan lewat jatuh tempo (${rpS(sum(od, sisaOf))})</span>` : 'Tidak ada yang lewat jatuh tempo')}
     ${kpi('Usulan PIC menunggu', `<span class="${pPic ? 't-bad' : ''}">${pPic}</span>`, pPic ? 'Perlu keputusan Anda di menu Persetujuan' : 'Tidak ada usulan yang menunggu')}
     ${kpi('Laporan harian tim ' + fShort(NEXT_WD), `${sent} <span class="sub" style="font-size:15px">/ ${rs.length}</span>`, progress(rs.length ? sent/rs.length : 0, sent < rs.length) + `<span>${sent < rs.length ? (rs.length - sent) + ' anggota belum mengirim' : 'Semua sudah mengirim'}</span>`)}
   </div>
@@ -1810,7 +1818,7 @@ function dashMP(){
 
 function clientMix(){
   const yr = String(T0.getFullYear());
-  return `<div class="list">${['Retainer','Case per Case'].map(k => { const cs = S.clients.filter(c => c.engagement === k); const paid = sum(S.invoices.filter(i => i.status === 'Lunas' && i.paidOn.startsWith(yr) && cs.some(c => c.id === i.clientId)), i => i.amount);
+  return `<div class="list">${['Retainer','Case per Case'].map(k => { const cs = S.clients.filter(c => c.engagement === k); const paid = sum(S.invoices.filter(i => i.status === 'Lunas' && !isNL(i) && i.paidOn.startsWith(yr) && cs.some(c => c.id === i.clientId)), i => i.amount);
     return `<div class="li"><div class="li-main"><div class="li-title">${pill(k)} <span style="margin-left:6px">${cs.length} klien</span></div><div class="li-sub">${k === 'Retainer' ? `${rpS(sum(cs, c => retMonthly(c.retainer)))} per bulan · ${cs.filter(c => daysFrom(c.retainer.end) <= 60).length} kontrak berakhir ≤ 60 hari` : `${S.matters.filter(m => m.status === 'Aktif' && cs.some(c => c.id === m.clientId)).length} perkara aktif`}</div></div><div class="li-side"><div class="right"><div class="strong num">${rpS(paid)}</div><div class="sub">diterima ${yr}</div></div></div></div>`; }).join('')}</div>`;
 }
 
@@ -2250,7 +2258,7 @@ function mpNotes(doc, y, c, m, no){
   if (m && m.fee) { const st = feeStats(m); pts.push(T(`Fee perkara **${rp(m.fee.total)}** (${m.fee.scheme.toLowerCase()}); sudah ditagih ${rp(st.billed)}, sudah dibayar **${rp(st.paid)}**, sisa belum ditagih ${rp(m.fee.total - st.billed)}.`, `Matter fee **${rp(m.fee.total)}** (${m.fee.scheme === 'Bertahap' ? 'instalments' : 'lump sum'}); billed ${rp(st.billed)}, paid **${rp(st.paid)}**, unbilled ${rp(m.fee.total - st.billed)}.`)); }
   else if (m) pts.push(T('Kesepakatan fee perkara belum dicatat di sistem.', 'The fee arrangement for this matter has not been recorded.'));
   if (!m && c.retainer) pts.push(T(`Fee retainer **${rp(c.retainer.fee)}** ${payTerm(c.retainer) ? 'nilai kontrak (per termin)' : 'per bulan'}.`, `Retainer fee **${rp(c.retainer.fee)}** ${payTerm(c.retainer) ? 'contract value (by instalment)' : 'per month'}.`));
-  pts.push(T(`Tagihan: ${invs.length} invoice, lunas ${rp(paid)}, belum dibayar ${open.length} invoice (${rp(sum(open, i => i.amount))})${od.length ? `, **${od.length} lewat jatuh tempo**` : ''}.`, `Invoices: ${invs.length} issued, paid ${rp(paid)}, unpaid ${open.length} (${rp(sum(open, i => i.amount))})${od.length ? `, **${od.length} overdue**` : ''}.`));
+  pts.push(T(`Tagihan: ${invs.length} invoice, lunas ${rp(paid)}, belum dibayar ${open.length} invoice (${rp(sum(open, sisaOf))})${od.length ? `, **${od.length} lewat jatuh tempo**` : ''}.`, `Invoices: ${invs.length} issued, paid ${rp(paid)}, unpaid ${open.length} (${rp(sum(open, sisaOf))})${od.length ? `, **${od.length} overdue**` : ''}.`));
   if (m) { const l = latest(m); if (l && l.nextDate && m.status !== 'Selesai' && daysFrom(l.nextDate) < 0) pts.push(T(`Langkah selanjutnya **terlambat ${-daysFrom(l.nextDate)} hari** dari target.`, `The next step is **${-daysFrom(l.nextDate)} days past** its target date.`));
     if (l && m.status !== 'Selesai' && daysFrom(l.date) < -30) pts.push(T(`Tracking terakhir diperbarui ${-daysFrom(l.date)} hari yang lalu.`, `Tracking was last updated ${-daysFrom(l.date)} days ago.`)); }
   if (c.retainer) { const over = svcsAt(c, CUR_YM).filter(sv => svcUsed(c.id, sv.name, CUR_YM) > sv.quota); if (over.length) pts.push(T(`Melebihi kuota bulan ini: ${over.map(sv => sv.name).join(', ')}.`, `Over quota this month: ${over.map(sv => tr(sv.name)).join(', ')}.`));
@@ -2865,10 +2873,12 @@ VIEWS.gws = () => {
 /* ---- Perkara terdahulu (sebelum sistem berjalan) ---- */
 const LEG = {tab:'one', groups:[], src:'', fileName:''};
 const LEG_COLS = ['judul_perkara','klien','bidang','nomor_perkara','pihak_lawan','mulai_ditangani','status_perkara','pic_utama','pic_pendamping','tanggal','tahap','uraian','langkah_selanjutnya','target_langkah'];
+const BULAN_NO = {januari:1,jan:1,january:1,februari:2,feb:2,february:2,maret:3,mar:3,march:3,april:4,apr:4,mei:5,may:5,juni:6,jun:6,june:6,juli:7,jul:7,july:7,agustus:8,agu:8,agt:8,aug:8,august:8,september:9,sep:9,sept:9,oktober:10,okt:10,oct:10,october:10,november:11,nov:11,nop:11,desember:12,des:12,dec:12,december:12};
 function legDate(v){
   v = String(v || '').trim(); if (!v) return '';
   let m = v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/); if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
   m = v.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{4})$/); if (m) return `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`;
+  m = v.match(/^(\d{1,2})\s+([A-Za-z]+)\.?\s+(\d{4})$/); if (m && BULAN_NO[m[2].toLowerCase()]) return `${m[3]}-${String(BULAN_NO[m[2].toLowerCase()]).padStart(2,'0')}-${m[1].padStart(2,'0')}`;
   return 'x';
 }
 const legValid = s => /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(parse(s)) && iso(parse(s)) === s;
@@ -3111,8 +3121,10 @@ async function xiLoadFile(file){
   if (file.size > 8 * 1024 * 1024) { toast('File terlalu besar (maksimal 8 MB).'); return; }
   let X; try { X = await loadXlsx(); } catch (e) { toast('Pembaca Excel gagal dimuat. Periksa koneksi internet lalu coba lagi.'); return; }
   let wb; try { wb = X.read(await file.arrayBuffer(), {type:'array', cellDates:true}); } catch (e) { toast('File tidak bisa dibaca. Simpan sebagai .xlsx atau .csv lalu coba lagi.'); return; }
-  const sheets = {};
+  const sheets = {}, rekap = [];
   wb.SheetNames.forEach(n => { const rows = X.utils.sheet_to_json(wb.Sheets[n], {header:1, raw:true, defval:''}); if (!rows.length) return;
+    const hi = rows.slice(0, 15).findIndex(r => { const h = r.map(xiKey); return h.some(k => ['no._invoice','no_invoice'].includes(k)) && h.includes('total_invoice'); });
+    if (hi >= 0) { rekap.push({name:n, rows:rows.slice(hi)}); return; }
     const head = rows[0].map(xiKey); const nm = n.trim().toLowerCase();
     const kind = head.includes('nomor_invoice') || (head.includes('jumlah') && head.includes('tanggal_issue')) || /tagihan|invoice/.test(nm) ? 'tagihan'
       : head.includes('judul_perkara') || /perkara/.test(nm) ? 'perkara' : head.includes('nama_klien') || /klien/.test(nm) ? 'klien' : '';
@@ -3123,7 +3135,7 @@ async function xiLoadFile(file){
   if (sheets.perkara) { const rows = sheets.perkara.filter((r, k) => k === 0 || !xiIsEx(r[0]));
     const tsv = rows.map(r => r.map(xiCell).join('\t')).join('\n'); const res = legBuild(tsv); XI.perkaraSrc = tsv;
     if (res.err) { if (rows.length > 1) XI.perkaraErr = res.err; } else { XI.perkara = res.groups; XI.perkara.forEach(g => { if (XI.klien.some(k => !k.errs.length && k.name.toLowerCase() === String(g.client || '').trim().toLowerCase())) g.newClient = false; }); } }
-  XI.tagihan = sheets.tagihan ? xiTagihan(xiObjects(sheets.tagihan)) : [];
+  XI.tagihan = [...(sheets.tagihan ? xiTagihan(xiObjects(sheets.tagihan)) : []), ...xiRekap(rekap)];
   if (!XI.klien.length && !XI.perkara.length && !XI.tagihan.length) toast(XI.perkaraErr || 'Tidak ada data yang terbaca. Pastikan memakai template (sheet Klien, Perkara, Tagihan).');
   xiOpen();
 }
@@ -3139,7 +3151,7 @@ function xiBody(){
   const nK = XI.klien.filter(x => !x.errs.length && !x.skip).length, nP = XI.perkara.filter(g => !g.errs.length).length, nT = XI.tagihan.filter(x => !x.errs.length).length;
   const total = nK + nP + nT;
   return `<div class="form">
-    <div class="callout">${ic('info')}<div>Pindahkan data lama dari Excel ke Lawyer Desk sekaligus: <b>klien</b>, <b>perkara terdahulu</b> beserta riwayat penanganannya, dan <b>tagihan terdahulu</b> (sudah dibayar maupun belum). Unduh template, isi sheet yang diperlukan saja (sheet lain boleh dibiarkan kosong), lalu pilih file-nya. Baris contoh yang diawali "(Contoh)" otomatis diabaikan.</div></div>
+    <div class="callout">${ic('info')}<div>Pindahkan data lama dari Excel ke Lawyer Desk sekaligus: <b>klien</b>, <b>perkara terdahulu</b> beserta riwayat penanganannya, dan <b>tagihan terdahulu</b> (sudah dibayar maupun belum). Unduh template, isi sheet yang diperlukan saja (sheet lain boleh dibiarkan kosong), lalu pilih file-nya. Baris contoh yang diawali "(Contoh)" otomatis diabaikan. File <b>Rekap Invoice</b> firma (sheet BHP dan BHP-NL dengan kolom No. Invoice, DPP Invoice, Pot PPh 23, Total Invoice, Total Piutang, Tgl. Pembayaran) juga bisa langsung dipilih tanpa diubah.</div></div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">${btn(ic('download') + 'Unduh template Excel', 'xiTemplate')}<label class="btn sm primary" for="xi-file">${ic('upload')}Pilih file Excel</label><input type="file" id="xi-file" accept=".xlsx,.xls,.csv" hidden>${XI.name ? `<span class="sub">${esc(XI.name)}</span>` : ''}</div>
     <details class="sub"><summary>Keterangan kolom</summary><div style="line-height:1.7;margin-top:6px">
       <b>Sheet Klien</b>: nama_klien (wajib), kategori (Retainer / Case per Case), jenis_klien (Korporasi / Perorangan), industri, pic_klien, email_klien, klien_sejak. Untuk retainer: skema_pembayaran (Per bulan / Per termin), fee_retainer (per bulan, atau nilai kontrak bila termin), kontrak_mulai, kontrak_berakhir. Klien yang sudah ada di sistem dilewati.<br>
@@ -3149,9 +3161,86 @@ function xiBody(){
     ${XI.perkaraErr ? `<div class="callout t-bad">${ic('info')}<div>Sheet Perkara: ${esc(XI.perkaraErr)}</div></div>` : ''}
     ${xiSection('Klien', XI.klien, ['Klien','Kategori','Kontrak / fee'], x => `<td style="min-width:180px"><div class="strong">${esc(x.name || '-')}</div><div class="sub">${esc(x.type)}${x.industry ? ' · ' + esc(x.industry) : ''}</div></td><td>${pill(x.engagement)}</td><td class="num">${x.retainer ? `${legValid(x.retainer.start) ? fDate(x.retainer.start) : '?'} s.d. ${legValid(x.retainer.end) ? fDate(x.retainer.end) : '?'}<div class="sub">${x.retainer.fee > 0 ? rp(x.retainer.fee) : '-'} ${x.retainer.pay === 'Termin' ? 'nilai kontrak' : 'per bulan'}</div>` : '<span class="sub">-</span>'}</td>`)}
     ${XI.perkara.length ? `<div class="section-t" style="margin-top:14px">Perkara terdahulu</div>${legPreviewOf(XI.perkara)}${nP ? picModeField('xiPic') : ''}` : ''}
-    ${xiSection('Tagihan terdahulu', XI.tagihan, ['No. invoice','Klien / perkara','Issue / jatuh tempo','Jumlah','Status'], x => `<td class="mono" style="white-space:nowrap">${esc(x.no || 'Tanpa nomor')}</td><td style="min-width:180px"><div class="strong">${esc(x.client || '-')}</div><div class="sub">${esc(x.matter ? x.matter + ' · ' : '')}${esc(x.basis)}</div></td><td class="num" style="white-space:nowrap">${legValid(x.issued) ? fDate(x.issued) : '-'}<div class="sub">${legValid(x.due) ? fDate(x.due) : '-'}</div></td><td class="right num strong" style="white-space:nowrap">${x.amount > 0 ? rp(x.amount) : '-'}</td><td>${pill(x.status === 'Lunas' ? 'Lunas' : 'Terkirim').replace('>Terkirim<', '>Belum dibayar<')}${x.paid ? `<div class="sub">Dibayar ${fDate(x.paid)}</div>` : ''}</td>`)}
+    ${xiSection('Tagihan terdahulu', XI.tagihan, ['No. invoice','Klien / perkara','Issue / jatuh tempo','Jumlah','Status'], x => `<td class="mono" style="white-space:nowrap">${esc(x.no || 'Tanpa nomor')}</td><td style="min-width:180px"><div class="strong">${esc(x.client || '-')}</div><div class="sub">${esc(x.matter ? x.matter + ' · ' : '')}${esc(x.basis)}</div></td><td class="num" style="white-space:nowrap">${legValid(x.issued) ? fDate(x.issued) : '-'}<div class="sub">${legValid(x.due) ? fDate(x.due) : '-'}</div></td><td class="right num strong" style="white-space:nowrap">${x.amount > 0 ? rp(x.amount) : '-'}</td><td>${x.status === 'Batal' ? pill('Batal') : pill(x.status === 'Lunas' ? 'Lunas' : 'Terkirim').replace('>Terkirim<', '>Belum dibayar<')}${x.paid ? `<div class="sub">Dibayar ${fDate(x.paid)}</div>` : ''}${x.extra && x.extra.dpp && x.extra.kind !== 'nl' ? `<div class="sub" style="white-space:nowrap">DPP ${rp(x.extra.dpp)} · PPh ${rp(x.extra.pph)}</div>` : ''}${x.extra && x.extra.desc ? `<div class="sub">${esc(x.extra.desc.slice(0, 80))}</div>` : ''}</td>`)}
     <div class="form-foot"><button type="button" class="btn" data-act="closeModal">Batal</button><button type="button" class="btn primary" data-act="xiImport" ${total ? '' : 'disabled'}>${total ? `Impor ${[nK && nK + ' klien', nP && nP + ' perkara', nT && nT + ' tagihan'].filter(Boolean).join(', ')}` : 'Impor'}</button></div>
   </div>`;
+}
+/* ---- Rekap Invoice (format Excel firma) ---- */
+const tglPanjang = d => legValid(d || '') ? `${+d.slice(8)} ${ymLabel(d.slice(0,7))}` : '';
+function rekapForm(){
+  const yrs = [...new Set([TODAY.slice(0,4), ...S.invoices.map(i => (i.issued || '').slice(0,4)).filter(Boolean)])].sort().reverse();
+  openModal('Unduh rekap invoice', `<form class="form" data-form="rekapGo"><p class="sub">File Excel berisi dua sheet dengan kolom yang sama seperti rekap invoice firma: <b>BHP</b> (No. Invoice, Tgl. Invoice, Tgl. Jatuh Tempo, Nama Client, Jasa, DPP Invoice, Pot PPh 23, Total Invoice, Total Piutang, Tgl. Pembayaran) dan <b>BHP-NL</b> untuk invoice numpang lewat. Draf dan tagihan yang belum disetujui tidak ikut.</p>
+    <div class="field"><label for="rk-y">Periode</label><select id="rk-y" name="year">${yrs.map(y => `<option value="${y}">Januari - Desember ${y}</option>`).join('')}</select></div>${foot('Unduh Excel')}</form>`);
+}
+async function rekapXlsx(yr){
+  let X; try { X = await loadXlsx(); } catch (e) { toast('Pembuat file Excel gagal dimuat. Periksa koneksi internet lalu coba lagi.'); return; }
+  const inv = S.invoices.filter(i => ['Terkirim','Lunas','Batal'].includes(i.status) && (i.issued || '').slice(0,4) === yr)
+    .sort((a, b) => (!a.no) - (!b.no) || String(a.no || '').localeCompare(String(b.no || ''), 'id', {numeric:true}) || a.issued.localeCompare(b.issued));
+  const jasa = i => i.desc || [matter(i.matterId)?.title, i.basis].filter(Boolean).join(' - ');
+  const bayar = i => i.status === 'Batal' ? 'BATAL' : [...(i.pays || []).map(p => p.date), ...(i.status === 'Lunas' && i.paidOn ? [i.paidOn] : [])].map(tglPanjang).join(', ') || i.note || '';
+  const wb = X.utils.book_new();
+  const sheet = (name, title, head, rows, money, widths) => {
+    const ws = X.utils.aoa_to_sheet([[title], ['BHP Law Firm'], ['Periode Januari - Desember ' + yr], [], head, ...rows]);
+    ws['!cols'] = widths.map(w => ({wch:w})); ws['!merges'] = [0,1,2].map(r => ({s:{r, c:0}, e:{r, c:head.length - 1}}));
+    for (let r = 5; r < rows.length + 5; r++) money.forEach(c => { const a = X.utils.encode_cell({r, c}); if (ws[a] && typeof ws[a].v === 'number') ws[a].z = '#,##0'; });
+    X.utils.book_append_sheet(wb, ws, name); };
+  const bhp = inv.filter(i => !isNL(i)), nl = inv.filter(isNL), live = l => l.filter(i => i.status !== 'Batal');
+  sheet('BHP', 'Rekap Invoice', ['No','No. Invoice','Tgl. Invoice','Tgl. Jatuh Tempo','Nama Client','Jasa','DPP Invoice','Pot PPh 23','Total Invoice','Total Piutang','Tgl. Pembayaran'],
+    [...bhp.map((i, k) => [k + 1, i.no || '', tglPanjang(i.issued), tglPanjang(i.due), client(i.clientId).name, jasa(i), dppOf(i), pphOf(i), i.billedAmount || i.amount, sisaOf(i), bayar(i)]),
+     ['TOTAL >>', '', '', '', '', '', sum(live(bhp), dppOf), sum(live(bhp), pphOf), sum(live(bhp), i => i.billedAmount || i.amount), sum(live(bhp), sisaOf), '']], [6,9,10], [5,20,18,18,34,60,16,14,16,16,22]);
+  sheet('BHP-NL', 'Rekap Invoice NUMPANG LEWAT', ['No','No. Invoice','Tgl. Invoice','Tgl. Jatuh Tempo','Nama Client','Jasa','Total Invoice','Total Piutang','Tgl. Pembayaran'],
+    [...nl.map((i, k) => [k + 1, i.no || '', tglPanjang(i.issued), tglPanjang(i.due), client(i.clientId).name, jasa(i), i.billedAmount || i.amount, sisaOf(i), bayar(i)]),
+     ['TOTAL >>', '', '', '', '', '', sum(live(nl), i => i.billedAmount || i.amount), sum(live(nl), sisaOf), '']], [6,7], [5,16,18,18,34,50,16,16,22]);
+  const out = X.write(wb, {bookType:'xlsx', type:'array'});
+  saveFile(fileName(TODAY, 'Internal', 'Rekap Invoice BHP ' + yr, 'xlsx'), new Blob([out], {type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+}
+/* impor file Rekap Invoice firma (judul kolom No. Invoice, DPP Invoice, Pot PPh 23, Total Invoice, Total Piutang, Tgl. Pembayaran) */
+function xiRekap(list){
+  const out = [], seen = new Set();
+  list.forEach(({name, rows}) => {
+    const head = rows[0].map(xiKey); const col = (...ks) => head.findIndex(h => ks.includes(h));
+    const ci = {inv:col('no._invoice','no_invoice','nomor_invoice'), tgl:col('tgl._invoice','tgl_invoice','tanggal_invoice'), due:col('tgl._jatuh_tempo','tgl_jatuh_tempo','jatuh_tempo'), cl:col('nama_client','nama_klien','klien','client'), jasa:col('jasa','uraian'), dpp:col('dpp_invoice','dpp'), pph:col('pot_pph_23','pph_23','pot._pph_23'), tot:col('total_invoice'), pi:col('total_piutang','piutang'), pay:col('tgl._pembayaran','tgl_pembayaran','tanggal_pembayaran')};
+    const nl = ci.dpp < 0 || /\bnl\b|numpang/i.test(name); let last = null;
+    rows.slice(1).forEach(r => {
+      const g = k => ci[k] >= 0 && r[ci[k]] != null ? r[ci[k]] : '';
+      if (/^total/i.test(xiCell(r[0]))) return;
+      const no = xiCell(g('inv')), cname = xiCell(g('cl'));
+      if (!no && !cname) { const pd = xiDate(g('pay')); if (last && legValid(pd)) last.payDates.push(pd); return; }
+      const errs = [], warns = [];
+      const issued = xiDate(g('tgl')); let due = xiDate(g('due'));
+      const tot = xiAmount(g('tot')), dpp = nl ? tot : xiAmount(g('dpp')), pph = nl ? 0 : (xiAmount(g('pph')) || 0);
+      const piV = g('pi'), pi = piV === '' ? null : xiAmount(piV);
+      const payTxt = xiCell(g('pay')), pd = xiDate(g('pay'));
+      if (!cname) errs.push('Nama client kosong.');
+      if (no) { const k = no.toLowerCase(); if (seen.has(k)) errs.push('Nomor invoice tercantum dua kali di file.'); else if (S.invoices.some(i => (i.no || '').toLowerCase() === k)) errs.push('Nomor invoice sudah ada di sistem.'); seen.add(k); }
+      if (!legValid(issued)) errs.push('Tgl. Invoice bukan tanggal yang valid.'); else if (issued > TODAY) errs.push('Tgl. Invoice setelah hari ini.');
+      if (!legValid(due)) { due = legValid(issued) ? addDays(issued, 30) : ''; if (legValid(issued)) warns.push('Tgl. Jatuh Tempo kosong/tidak terbaca; dipakai Tgl. Invoice + 30 hari.'); }
+      else if (legValid(issued) && due < issued) { warns.push('Jatuh tempo sebelum tanggal invoice; disamakan dengan tanggal invoice.'); due = issued; }
+      if (!(tot > 0)) errs.push('Total Invoice kosong atau 0.');
+      let status = 'Terkirim', paid = '', note = '';
+      if (/batal|cancel/i.test(payTxt)) status = 'Batal';
+      else if (legValid(pd)) { status = 'Lunas'; paid = pd; }
+      else if (payTxt) note = payTxt;
+      const desc = xiCell(g('jasa'));
+      const x = {no, client:cname, matter:'', basis:nl ? 'Biaya lain-lain' : /success\s*fee/i.test(desc) ? 'Success fee' : 'Fee jasa hukum', issued, due, amount:tot, status, paid, note, errs, warns, payDates:[], pi,
+        extra:{kind:nl ? 'nl' : 'bhp', dpp:dpp > 0 ? dpp : tot, pph, desc, grossUp:false, feeIn:dpp > 0 ? dpp : tot}};
+      out.push(x); last = x;
+    });
+  });
+  out.forEach(x => {
+    const dates = [x.paid, ...x.payDates].filter(legValid).sort();
+    if (x.status === 'Lunas' && x.pi > 0 && x.pi < x.amount) { const amt = x.amount - x.pi;
+      x.extra.pays = [{id:uid('p'), date:dates[dates.length - 1], amount:amt, note:'Pembayaran sebagian (impor rekap)'}]; x.status = 'Terkirim'; x.paid = '';
+      x.warns.push(`Dibayar sebagian ${rp(amt)}, sisa piutang ${rp(x.pi)}.`); }
+    else if (x.status === 'Lunas') { x.paid = dates[dates.length - 1]; if (dates.length > 1) x.note = 'Dibayar bertahap: ' + dates.map(fDate).join(', ');
+      if (x.paid > TODAY) x.errs.push('Tgl. Pembayaran setelah hari ini.'); else if (legValid(x.issued) && x.paid < x.issued) x.warns.push('Tgl. Pembayaran sebelum Tgl. Invoice.'); }
+    else if (x.status === 'Terkirim' && x.pi === 0 && x.pi !== null) x.warns.push('Total Piutang 0 tetapi Tgl. Pembayaran kosong; dicatat belum dibayar.');
+    if (x.status === 'Batal') x.extra.cancelReason = 'Dibatalkan (impor rekap)';
+    const cKnown = S.clients.some(c => c.name.trim().toLowerCase() === x.client.toLowerCase());
+    if (x.client && !cKnown && !out.some(y => y !== x && y.client.toLowerCase() === x.client.toLowerCase() && out.indexOf(y) < out.indexOf(x))) x.warns.push('Klien belum ada; dibuat sebagai klien Case per Case.');
+    if (x.extra.kind === 'nl') x.warns.push('Invoice numpang lewat (BHP-NL).');
+  });
+  return out;
 }
 function xiOpen(){ openModal('Impor data terdahulu dari Excel', xiBody(), true); }
 document.addEventListener('change', e => { const el = e.target; if (el.id === 'xi-file' && el.files && el.files[0]) xiLoadFile(el.files[0]); });
@@ -3167,7 +3256,7 @@ function xiRun(){
     let c = xiFindClient(x.client);
     if (!c) { c = {id:uid('c'), since:x.issued, name:x.client, type:/^(PT|CV|Yayasan|Koperasi|Perum|Bank)\b/i.test(x.client) ? 'Korporasi' : 'Perorangan', industry:'', pic:'', email:'', engagement:'Case per Case', retainer:null, imported:true}; S.clients.push(c); autoC++; }
     const m = x.matter ? S.matters.find(m => m.clientId === c.id && m.title.trim().toLowerCase() === x.matter.toLowerCase()) : null;
-    S.invoices.push({id:uid('i'), no:x.no, clientId:c.id, matterId:m ? m.id : '', basis:x.basis, termId:'', issued:x.issued, due:x.due, amount:x.amount, status:x.status, ...(x.paid ? {paidOn:x.paid} : {}), legacy:true, note:x.note, by:me.id});
+    S.invoices.push({id:uid('i'), no:x.no, clientId:c.id, matterId:m ? m.id : '', basis:x.basis, termId:'', issued:x.issued, due:x.due, amount:x.amount, status:x.status, ...(x.paid ? {paidOn:x.paid} : {}), legacy:true, note:x.note, by:me.id, ...(x.extra || {})});
   });
   const parts = [kOk.length && kOk.length + ' klien', pOk.length && pOk.length + ' perkara', tOk.length && tOk.length + ' tagihan'].filter(Boolean).join(', ');
   logAct(`mengimpor data terdahulu dari Excel: ${parts}`, {view:'dashboard', kind:'update'});
@@ -3335,7 +3424,7 @@ VIEWS.clients = () => {
   </div>
   <div class="toolbar">${seg('cFilter', ['Semua','Retainer','Case per Case'], counts)}${sortSel('cSort', 'Tanggal perkara dimulai')}<span class="grow"></span>${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn primary" data-act="newClient">${ic('plus')}Klien baru</button>` : ''}</div>
   <section class="panel"><div class="tbl-wrap"><table><thead><tr><th>Klien</th><th>Kategori &amp; pembayaran</th><th class="right">Fee retainer</th><th style="min-width:200px">Kuota jasa hukum bulan ini</th><th>Kontrak s.d.</th><th class="right">Perkara aktif</th><th class="right">Piutang</th>${me.role === 'ma' ? '<th></th>' : ''}</tr></thead><tbody>
-  ${list.map(c => { const act = S.matters.filter(m => m.clientId === c.id && m.status === 'Aktif').length; const ar = sum(S.invoices.filter(i => i.clientId === c.id && i.status === 'Terkirim'), i => i.amount); const od = S.invoices.some(i => i.clientId === c.id && effInv(i) === 'Jatuh Tempo'); const R = c.engagement === 'Retainer';
+  ${list.map(c => { const act = S.matters.filter(m => m.clientId === c.id && m.status === 'Aktif').length; const ar = sum(S.invoices.filter(i => i.clientId === c.id && i.status === 'Terkirim'), sisaOf); const od = S.invoices.some(i => i.clientId === c.id && effInv(i) === 'Jatuh Tempo'); const R = c.engagement === 'Retainer';
     return `<tr class="click" data-act="openClient" data-id="${c.id}"><td style="min-width:210px"><div class="strong">${esc(c.name)}</div><div class="sub">${c.type} · ${esc(c.industry)} · PIC ${esc(c.pic)}</div></td><td><div class="pay-mk">${pill(c.engagement)}${payPill(payMark(c))}${R ? payPill(retMonthMark(c)) : ''}</div></td><td class="right num">${R ? (payTerm(c.retainer) ? `${rpS(c.retainer.fee)}<div class="sub">per kontrak, termin</div>` : `${rp(c.retainer.fee)}<div class="sub">per bulan</div>`) : '<span class="sub">-</span>'}</td><td>${retCell(c)}</td><td class="num ${R && daysFrom(c.retainer.end) <= 60 ? 't-bad' : ''}">${R ? fDate(c.retainer.end) : '<span class="sub">Per perkara</span>'}</td><td class="right num">${act}</td><td class="right num ${od ? 't-bad' : ''}">${ar ? rp(ar) : '-'}</td>${me.role === 'ma' ? `<td class="right"><button class="icon-btn" data-act="askDelClient" data-id="${c.id}" aria-label="Hapus" title="Hapus" style="color:var(--bad)">${ic('trash')}</button></td>` : ''}</tr>`; }).join('') || emptyRow(me.role === 'ma' ? 8 : 7, 'Tidak ada klien di kategori ini.')}
   </tbody></table></div></section>`;
 };
@@ -3343,11 +3432,13 @@ VIEWS.clients = () => {
 /* ---- Tagihan ---- */
 function invActions(i){
   const s = effInv(i); let a = '';
+  if (i.status === 'Batal') return `<div class="acts">${me.role === 'ma' ? btn('Aktifkan kembali', 'invRestore', {id:i.id}) + btn(ic('trash') + 'Hapus', 'invDel', {id:i.id}) : '<span class="sub">Dibatalkan</span>'}</div>`;
   if (i.legacy && i.status === 'Lunas') return `<div class="acts">${me.role === 'ma' ? btn(ic('edit') + 'Ubah', 'paidEdit', {id:i.id}) + btn(ic('trash') + 'Hapus', 'invDel', {id:i.id}) : '<span class="sub">Tercatat</span>'}</div>`;
   if (me.role === 'ma' && ['Draft','Menunggu Persetujuan'].includes(i.status)) a += btn('Ubah', 'editInvoice', {id:i.id});
   if (me.role === 'ma' && i.status === 'Draft') a += btn('Ajukan ke MP', 'invSet', {id:i.id, s:'Menunggu Persetujuan'}, 'primary');
   if (me.role === 'mp' && i.status === 'Menunggu Persetujuan') a += btn('Kembalikan', 'invSet', {id:i.id, s:'Draft'}) + btn('Setujui & kirim', 'invSet', {id:i.id, s:'Terkirim'}, 'primary');
-  if (i.status === 'Terkirim' && me.role !== 'associate') a += btn(ic('check') + 'Tandai sudah dibayar', 'payMark', {inv:i.id}, 'primary');
+  if (i.status === 'Terkirim' && me.role !== 'associate') a += btn(ic('check') + 'Catat pembayaran', 'payMark', {inv:i.id}, 'primary');
+  if (me.role === 'ma' && ['Draft','Menunggu Persetujuan','Terkirim'].includes(i.status) && !payTotal(i)) a += btn('Batalkan invoice', 'invCancel', {id:i.id});
   if (i.status === 'Lunas' && me.role === 'ma') a += btn(ic('edit') + 'Ubah', 'paidEdit', {id:i.id}) + btn('Batalkan lunas', 'payUndo', {id:i.id});
   if (me.role !== 'associate' && ['Terkirim','Lunas'].includes(i.status)) a += btn(ic('mail') + 'Email', 'mailCompose', {tpl: s === 'Jatuh Tempo' ? 'reminder' : 'invoice', inv:i.id});
   if (me.role === 'ma') a += btn(ic('trash') + 'Hapus', 'invDel', {id:i.id});
@@ -3356,28 +3447,29 @@ function invActions(i){
 function invoiceTable(list, compact){
   return `<div class="tbl-wrap"><table class="no-auto"><thead><tr><th class="right" style="width:44px">No</th><th>No. invoice</th><th>Klien</th>${compact ? '' : '<th>Perkara / dasar</th><th>Tanggal issue</th>'}<th>Jatuh tempo</th><th class="right">Jumlah</th><th>Status</th><th class="right">Aksi</th></tr></thead><tbody>
   ${list.map((i, k) => { const c = client(i.clientId); const od = effInv(i) === 'Jatuh Tempo';
-    return `<tr><td class="right num sub">${k + 1}</td><td class="mono" style="white-space:nowrap">${esc(invNoTxt(i))}</td><td style="min-width:170px">${esc(c.name)}<div class="sub">${esc(c.engagement || '')}</div></td>${compact ? '' : `<td style="min-width:240px">${i.matterId ? `<div class="strong" style="font-weight:500">${esc(matter(i.matterId)?.title || '-')}</div>` : ''}<div class="sub">${esc(i.basis || '')}${!i.matterId && i.basis === 'Fee perkara' ? ' · perkara terdahulu' : ''}${i.legacy ? ' · <span class="legacy-tag">tagihan terdahulu</span>' + (i.note ? ' · ' + esc(i.note) : '') : ''}${termOfInv(i) ? ' · ' + esc(termLabel(matter(i.matterId), termOfInv(i)).split(':')[0]) : ''}${i.basis === 'Retainer termin' && retTermOf(i) ? ' · ' + esc(retTermOf(i).name) : ''}</div></td><td class="num">${fDate(i.issued)}</td>`}<td class="num ${od ? 't-bad' : ''}">${fDate(i.due)}</td><td class="right num strong">${rp(i.amount)}</td><td>${pill(effInv(i))}${i.status === 'Lunas' && i.paidOn ? `<div class="sub" style="margin-top:3px;white-space:nowrap">Dibayar ${fDate(i.paidOn)}</div>${i.payNote ? `<div class="sub">${esc(i.payNote)}</div>` : ''}` : ''}</td><td>${invActions(i)}</td></tr>`; }).join('') || emptyRow(compact ? 7 : 9, 'Tidak ada tagihan di sini.')}
+    return `<tr><td class="right num sub">${k + 1}</td><td class="mono" style="white-space:nowrap">${esc(invNoTxt(i))}</td><td style="min-width:170px">${esc(c.name)}<div class="sub">${esc(c.engagement || '')}</div></td>${compact ? '' : `<td style="min-width:240px">${i.matterId ? `<div class="strong" style="font-weight:500">${esc(matter(i.matterId)?.title || '-')}</div>` : ''}<div class="sub">${esc(i.basis || '')}${!i.matterId && i.basis === 'Fee perkara' ? ' · perkara terdahulu' : ''}${i.legacy ? ' · <span class="legacy-tag">tagihan terdahulu</span>' + (i.note ? ' · ' + esc(i.note) : '') : ''}${termOfInv(i) ? ' · ' + esc(termLabel(matter(i.matterId), termOfInv(i)).split(':')[0]) : ''}${i.basis === 'Retainer termin' && retTermOf(i) ? ' · ' + esc(retTermOf(i).name) : ''}${isNL(i) ? ' · <span class="legacy-tag">BHP-NL</span>' : ''}</div>${i.desc ? `<div class="sub" style="color:var(--ink)">${esc(i.desc)}</div>` : ''}${!i.legacy && i.note ? `<div class="sub">Ket: ${esc(i.note)}</div>` : ''}</td><td class="num">${fDate(i.issued)}</td>`}<td class="num ${od ? 't-bad' : ''}">${fDate(i.due)}</td><td class="right num"><div class="strong">${rp(i.amount)}</div>${i.dpp && !isNL(i) ? `<div class="sub" style="white-space:nowrap" title="DPP ${rp(i.dpp)}${pphOf(i) ? ' · PPh 23 ' + rp(pphOf(i)) : ''}">DPP ${rpS(i.dpp)}${pphOf(i) ? ' · PPh ' + rpS(pphOf(i)) : ''}</div>` : ''}</td><td>${pill(effInv(i))}${i.status === 'Terkirim' && payTotal(i) ? `<div class="sub" style="margin-top:3px;white-space:nowrap">Dibayar ${rpS(payTotal(i))}</div><div class="sub t-bad" style="white-space:nowrap">Sisa ${rpS(sisaOf(i))}</div>` : ''}${i.status === 'Batal' && i.cancelReason ? `<div class="sub">${esc(i.cancelReason)}</div>` : ''}${i.status === 'Lunas' && i.paidOn ? `<div class="sub" style="margin-top:3px;white-space:nowrap">Dibayar ${fDate(i.paidOn)}</div>${i.payNote ? `<div class="sub">${esc(i.payNote)}</div>` : ''}` : ''}</td><td>${invActions(i)}</td></tr>`; }).join('') || emptyRow(compact ? 7 : 9, 'Tidak ada tagihan di sini.')}
   </tbody></table></div>`;
 }
 VIEWS.billing = () => {
   const btabs = seg('bTab', [['inv','Daftar tagihan'],['fee','Fee & termin perkara']]);
   if (ui.bTab === 'fee') return `<div class="toolbar">${btabs}</div>${feeOverview()}`;
   const all = S.invoices.slice().sort((a,b) => b.issued.localeCompare(a.issued));
-  const st = ['Semua','Draft','Menunggu Persetujuan','Terkirim','Jatuh Tempo','Lunas'];
+  const st = ['Semua','Draft','Menunggu Persetujuan','Terkirim','Jatuh Tempo','Lunas','Batal'];
   const counts = {}; st.forEach(s => counts[s] = s === 'Semua' ? all.length : all.filter(i => effInv(i) === s).length);
   let list = ui.invFilter === 'Semua' ? all : all.filter(i => effInv(i) === ui.invFilter);
   if (ui.invCat !== 'Semua') list = list.filter(i => client(i.clientId).engagement === ui.invCat);
+  if (ui.invKind !== 'Semua') list = list.filter(i => (ui.invKind === 'NL') === isNL(i));
   list = applySort(list, 'invSort', i => client(i.clientId).name, i => matter(i.matterId)?.opened || i.issued);
-  const paidM = sum(all.filter(i => i.status === 'Lunas' && i.paidOn >= monthStart), i => i.amount);
+  const paidM = sum(all.filter(i => i.status === 'Lunas' && !isNL(i) && i.paidOn >= monthStart), i => i.amount);
   const ar = all.filter(i => i.status === 'Terkirim'); const od = ar.filter(i => effInv(i) === 'Jatuh Tempo');
   const aw = all.filter(i => i.status === 'Menunggu Persetujuan');
   return `<div class="toolbar">${btabs}</div><div class="kpis">
-    ${kpi('Diterima bulan ini', rpS(paidM), `${all.filter(i => i.status === 'Lunas' && i.paidOn >= monthStart).length} tagihan lunas`)}
-    ${kpi('Piutang berjalan', rpS(sum(ar, i => i.amount)), `${ar.length} tagihan terkirim`)}
-    ${kpi('Lewat jatuh tempo', `<span class="${od.length ? 't-bad' : ''}">${rpS(sum(od, i => i.amount))}</span>`, `${od.length} tagihan perlu ditindaklanjuti`)}
+    ${kpi('Diterima bulan ini', rpS(paidM), `${all.filter(i => i.status === 'Lunas' && !isNL(i) && i.paidOn >= monthStart).length} tagihan lunas`)}
+    ${kpi('Piutang berjalan', rpS(sum(ar, sisaOf)), `${ar.length} tagihan terkirim`)}
+    ${kpi('Lewat jatuh tempo', `<span class="${od.length ? 't-bad' : ''}">${rpS(sum(od, sisaOf))}</span>`, `${od.length} tagihan perlu ditindaklanjuti`)}
     ${kpi('Menunggu persetujuan MP', rpS(sum(aw, i => i.amount)), `${aw.length} tagihan`)}
   </div>
-  <div class="toolbar">${seg('invFilter', st, counts)}${sortSel('invSort', 'Tanggal perkara dimulai', 'Tanggal invoice terbaru')}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn" data-act="legacyInv">${ic('clock')}Tagihan terdahulu</button><button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
+  <div class="toolbar">${seg('invFilter', st, counts)}${sortSel('invSort', 'Tanggal perkara dimulai', 'Tanggal invoice terbaru')}<span class="grow"></span>${seg('invCat', ['Semua',['Retainer','Klien retainer'],['Case per Case','Case per case']])}${seg('invKind', [['Semua','Semua jenis'],['BHP','BHP'],['NL','BHP-NL']])}<button class="btn" data-act="rekapOpen">${ic('download')}Rekap invoice (Excel)</button>${me.role === 'ma' ? `<button class="btn" data-act="xiOpen">${ic('upload')}Impor Excel</button><button class="btn" data-act="legacyInv">${ic('clock')}Tagihan terdahulu</button><button class="btn primary" data-act="newInvoice">${ic('plus')}Buat tagihan</button>` : ''}</div>
   <section class="panel">${invoiceTable(list)}</section>`;
 };
 
@@ -3475,7 +3567,7 @@ VIEWS.team = () => {
 VIEWS.reports = () => {
   const yr = String(T0.getFullYear());
   const issuedY = S.invoices.filter(i => i.issued.startsWith(yr) && i.status !== 'Draft');
-  const paidY = issuedY.filter(i => i.status === 'Lunas');
+  const paidY = issuedY.filter(i => i.status === 'Lunas' && !isNL(i));
   const coll = sum(issuedY, i => i.amount) ? sum(paidY, i => i.amount) / sum(issuedY, i => i.amount) : 0;
   const rev = revenueByMonth(6);
   const monthName = T0.toLocaleDateString('id-ID',{month:'long',year:'numeric'});
@@ -3835,13 +3927,13 @@ function weekCtx(ws){
   const stale = active.filter(m => { const l = latest(m); return !l || -daysFrom(l.date) > 14; });
   const lateSteps = active.filter(m => { const l = latest(m); return l && l.nextDate && l.nextDate < TODAY; });
   const issued = S.invoices.filter(i => inRange(i.issued, ws, we)).sort((x,y) => x.issued.localeCompare(y.issued));
-  const paid = S.invoices.filter(i => i.status === 'Lunas' && inRange(i.paidOn, ws, we)).sort((x,y) => x.paidOn.localeCompare(y.paidOn));
+  const paid = S.invoices.filter(i => i.status === 'Lunas' && !isNL(i) && inRange(i.paidOn, ws, we)).sort((x,y) => x.paidOn.localeCompare(y.paidOn));
   const unpaid = S.invoices.filter(i => i.status === 'Terkirim').sort((x,y) => x.due.localeCompare(y.due));
   const overdue = unpaid.filter(i => i.due < TODAY);
   const waiting = S.invoices.filter(i => i.status === 'Menunggu Persetujuan' || i.status === 'Draft');
   const mStart = ws.slice(0,8) + '01', yStart = ws.slice(0,4) + '-01-01';
-  const revMonth = sum(S.invoices.filter(i => i.status === 'Lunas' && inRange(i.paidOn, mStart, we)), i => i.amount);
-  const revYear = sum(S.invoices.filter(i => i.status === 'Lunas' && inRange(i.paidOn, yStart, we)), i => i.amount);
+  const revMonth = sum(S.invoices.filter(i => i.status === 'Lunas' && !isNL(i) && inRange(i.paidOn, mStart, we)), i => i.amount);
+  const revYear = sum(S.invoices.filter(i => i.status === 'Lunas' && !isNL(i) && inRange(i.paidOn, yStart, we)), i => i.amount);
   const fees = S.matters.filter(m => m.fee && m.status !== 'Selesai').map(m => ({m, st:feeStats(m)}));
   const soonTerms = fees.filter(x => x.st.next && x.st.next.date && x.st.next.date <= addDays(TODAY, 14));
   const rets = S.clients.filter(c => c.engagement === 'Retainer');
@@ -3861,7 +3953,7 @@ function weeklySummary(x){
   const sent = x.issued.filter(i => ['Terkirim','Lunas'].includes(i.status)); const wait = x.issued.filter(i => ['Menunggu Persetujuan','Draft'].includes(i.status));
   out.push(x.issued.length ? `Ada ${x.issued.length} invoice baru senilai ${rpW(sum(x.issued, i => i.amount))}. ${sent.length} sudah dikirim ke klien${wait.length ? `, dan ${wait.length} masih menunggu persetujuan atau berupa draf` : ''}.` : 'Tidak ada invoice baru yang diterbitkan minggu ini.');
   if (x.unpaid.length) { const old = x.overdue[0];
-    out.push(`Klien masih memiliki tagihan yang belum dibayar sebesar ${rpW(sum(x.unpaid, i => i.amount))} dari ${x.unpaid.length} invoice.${x.overdue.length ? ` ${x.overdue.length} invoice senilai ${rpW(sum(x.overdue, i => i.amount))} sudah lewat jatuh tempo, yang paling lama milik ${client(old.clientId).name} (${-daysFrom(old.due)} hari).` : ' Semuanya belum jatuh tempo.'}`); }
+    out.push(`Klien masih memiliki tagihan yang belum dibayar sebesar ${rpW(sum(x.unpaid, sisaOf))} dari ${x.unpaid.length} invoice.${x.overdue.length ? ` ${x.overdue.length} invoice senilai ${rpW(sum(x.overdue, sisaOf))} sudah lewat jatuh tempo, yang paling lama milik ${client(old.clientId).name} (${-daysFrom(old.due)} hari).` : ' Semuanya belum jatuh tempo.'}`); }
   else out.push('Semua invoice yang sudah dikirim telah dibayar.');
   const sisa = sum(x.fees, f => f.st.total - f.st.billed);
   out.push(`Sisa fee perkara yang belum ditagih ${rpW(sisa)}.${x.soonTerms.length ? ` ${x.soonTerms.length} termin dijadwalkan ditagih dalam dua minggu ke depan (${x.soonTerms.map(f => f.m.title).join('; ')}).` : ''}`);
@@ -3873,14 +3965,14 @@ function weeklySummary(x){
 }
 /* Laporan mingguan: 5 dokumen */
 const propsAll = () => (typeof PROP !== 'undefined' && PROP.props ? PROP.props : []);
-const billedInv = i => i.status === 'Terkirim' || i.status === 'Lunas';
+const billedInv = i => (i.status === 'Terkirim' || i.status === 'Lunas') && !isNL(i);
 const calonOf = x => propsAll().filter(p => p.status === 'Draft' || p.status === 'Terkirim').sort((a, b) => String(a.date).localeCompare(String(b.date)));
 const piutangOf = () => S.invoices.filter(i => i.status === 'Terkirim').sort((a, b) => a.due.localeCompare(b.due));
 const REPORTS = [
   {id:'progress', name:'Daftar Perkembangan Perkara BHP Law Firm', info:x => `${x.active.length} perkara berjalan, ${x.updated.length} mendapat perkembangan baru minggu ini${x.held.length ? `, ${x.held.length} on hold` : ''}. Berisi status terkini serta langkah dan agenda selanjutnya.`, count:x => x.active.length + ' perkara'},
   {id:'klien', name:'Daftar Klien dan Invoice Tertagih BHP Law Firm', info:x => { const t = x.issued.filter(billedInv); return `${S.clients.length} klien beserta total yang sudah ditagih. ${t.length} invoice tertagih minggu ini senilai ${rpW(sum(t, i => i.amount))}.`; }, count:x => S.clients.length + ' klien'},
   {id:'calon', name:'Daftar Calon Klien BHP Law Firm', info:x => { const c = calonOf(x); return `${c.length} calon klien dari proposal jasa hukum yang masih draf atau sudah dikirim dan menunggu tanggapan.`; }, count:x => calonOf(x).length + ' calon klien'},
-  {id:'piutang', name:'Rekapan Piutang Klien BHP Law Firm', info:x => { const p = piutangOf(); return `${p.length} invoice belum dibayar senilai ${rpW(sum(p, i => i.amount))}${x.overdue.length ? `, ${x.overdue.length} lewat jatuh tempo` : ''}. Dikelompokkan per klien dan umur piutang.`; }, count:x => piutangOf().length + ' invoice'},
+  {id:'piutang', name:'Rekapan Piutang Klien BHP Law Firm', info:x => { const p = piutangOf(); return `${p.length} invoice belum dibayar senilai ${rpW(sum(p, sisaOf))}${x.overdue.length ? `, ${x.overdue.length} lewat jatuh tempo` : ''}. Dikelompokkan per klien dan umur piutang.`; }, count:x => piutangOf().length + ' invoice'},
   {id:'omzet', name:'Omzet BHP Law Firm', info:x => `Pemasukan minggu ini ${rpW(sum(x.paid, i => i.amount))}, bulan ini ${rpW(x.revMonth)}, tahun ini ${rpW(x.revYear)}.`, count:x => x.paid.length + ' pembayaran'},
 ];
 VIEWS.weekly = () => {
@@ -3891,7 +3983,7 @@ VIEWS.weekly = () => {
     ${kpi('Perkara diperbarui', `${x.updated.length} <span class="sub" style="font-size:15px">/ ${x.active.length}</span>`, x.stale.length ? `<span class="t-bad">${x.stale.length} belum diperbarui > 2 minggu</span>` : 'Semua perkara terpantau')}
     ${kpi('Pemasukan minggu ini', rpS(sum(x.paid, i => i.amount)), `Bulan ini ${rpS(x.revMonth)}`)}
     ${kpi('Invoice diterbitkan', rpS(sum(x.issued, i => i.amount)), `${x.issued.length} invoice baru`)}
-    ${kpi('Belum dibayar klien', `<span class="${x.overdue.length ? 't-bad' : ''}">${rpS(sum(x.unpaid, i => i.amount))}</span>`, x.overdue.length ? `<span class="t-bad">${x.overdue.length} invoice lewat jatuh tempo</span>` : `${x.unpaid.length} invoice, belum jatuh tempo`)}
+    ${kpi('Belum dibayar klien', `<span class="${x.overdue.length ? 't-bad' : ''}">${rpS(sum(x.unpaid, sisaOf))}</span>`, x.overdue.length ? `<span class="t-bad">${x.overdue.length} invoice lewat jatuh tempo</span>` : `${x.unpaid.length} invoice, belum jatuh tempo`)}
   </div>
   ${panel('Ringkasan minggu ini', `<div class="panel-b"><ul style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:8px;font-size:13.5px;line-height:1.6">${weeklySummary(x).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`)}
   ${panel('Daftar laporan', `<div class="tbl-wrap"><table class="no-auto"><thead><tr><th>No</th><th>Laporan</th><th>Isi singkat</th><th class="right">Data</th><th class="right">Unduh</th></tr></thead><tbody>
@@ -4131,21 +4223,21 @@ const WSEC = {
   piutang(doc, x, y){
     const p = piutangOf(); if (!p.length) return pdfPara(doc, y, 'Tidak ada piutang. Semua invoice yang sudah dikirim ke klien telah dibayar.');
     const bucket = i => { const n = -daysFrom(i.due); return n <= 0 ? 0 : n <= 30 ? 1 : n <= 60 ? 2 : 3; };
-    const tot = [0,0,0,0]; p.forEach(i => tot[bucket(i)] += i.amount);
-    y = pdfPara(doc, y, `Total piutang klien ${rpW(sum(p, i => i.amount))} dari ${p.length} invoice. ${tot[1] + tot[2] + tot[3] ? `Sebesar ${rpW(tot[1] + tot[2] + tot[3])} sudah lewat jatuh tempo dan perlu ditagih ulang.` : 'Semuanya belum jatuh tempo.'}`);
+    const tot = [0,0,0,0]; p.forEach(i => tot[bucket(i)] += sisaOf(i));
+    y = pdfPara(doc, y, `Total piutang klien ${rpW(sum(p, sisaOf))} dari ${p.length} invoice. ${tot[1] + tot[2] + tot[3] ? `Sebesar ${rpW(tot[1] + tot[2] + tot[3])} sudah lewat jatuh tempo dan perlu ditagih ulang.` : 'Semuanya belum jatuh tempo.'}`);
     y = bTiles(doc, y, [['Belum jatuh tempo', rpS(tot[0]), 'Masih dalam tenggat', 'gold'], ['Terlambat 1-30 hari', rpS(tot[1]), ''], ['Terlambat 31-60 hari', rpS(tot[2]), '', tot[2] ? 'bad' : ''], ['Terlambat > 60 hari', rpS(tot[3]), '', tot[3] ? 'bad' : '']], 4);
-    const by = {}; p.forEach(i => { const r = by[i.clientId] ||= {n:0, t:0, b:[0,0,0,0], due:i.due}; r.n++; r.t += i.amount; r.b[bucket(i)] += i.amount; if (i.due < r.due) r.due = i.due; });
+    const by = {}; p.forEach(i => { const r = by[i.clientId] ||= {n:0, t:0, b:[0,0,0,0], due:i.due}; r.n++; r.t += sisaOf(i); r.b[bucket(i)] += sisaOf(i); if (i.due < r.due) r.due = i.due; });
     y = wSub(doc, y, 'Piutang per klien');
     y = tbl(doc, y, ['Klien','Invoice','Total piutang','Belum jatuh tempo','Lewat jatuh tempo','Jatuh tempo terlama'],
       Object.entries(by).sort((a, b) => b[1].t - a[1].t).map(([cid, r]) => [client(cid).name, String(r.n), rp(r.t), rp(r.b[0]), rp(r.b[1] + r.b[2] + r.b[3]), fDate(r.due)]),
       {0:{fontStyle:'bold', textColor:NAVY}, 1:NW({halign:'center'}), 2:NWR(), 3:NWR(), 4:NWR(), 5:NW()});
     y = wSub(doc, wNeed(doc, y, 30), 'Rincian invoice belum dibayar');
-    return tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue / jatuh tempo','Jumlah','Keterangan'], p.map(i => { const n = daysFrom(i.due); return [...invRow(i), n < 0 ? `Terlambat ${-n} hari` : n === 0 ? 'Jatuh tempo hari ini' : `${n} hari lagi`]; }), INVC);
+    return tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue / jatuh tempo','Jumlah','Keterangan'], p.map(i => { const n = daysFrom(i.due); return [...invRow(i), (payTotal(i) ? `Dibayar ${rp(payTotal(i))}, sisa ${rp(sisaOf(i))}\n` : '') + (n < 0 ? `Terlambat ${-n} hari` : n === 0 ? 'Jatuh tempo hari ini' : `${n} hari lagi`)]; }), INVC);
   },
   omzet(doc, x, y){
     y = WSEC.pendapatan(doc, x, y);
     const yr = x.we.slice(0,4), months = []; for (let k = 1; k <= +x.we.slice(5,7); k++) months.push(`${yr}-${String(k).padStart(2,'0')}`);
-    const rows = months.map(ym => { const inv = S.invoices.filter(i => billedInv(i) && i.issued.slice(0,7) === ym), rec = S.invoices.filter(i => i.status === 'Lunas' && i.paidOn && i.paidOn.slice(0,7) === ym && i.paidOn <= x.we);
+    const rows = months.map(ym => { const inv = S.invoices.filter(i => billedInv(i) && i.issued.slice(0,7) === ym), rec = S.invoices.filter(i => i.status === 'Lunas' && !isNL(i) && i.paidOn && i.paidOn.slice(0,7) === ym && i.paidOn <= x.we);
       return [ymLabel(ym), String(inv.length), rp(sum(inv, i => i.amount)), rp(sum(rec, i => i.amount))]; });
     y = wSub(doc, wNeed(doc, y, 40), `Omzet per bulan tahun ${yr}`);
     y = pdfPara(doc, y, 'Ditagih adalah nilai invoice yang dikirim ke klien pada bulan tersebut. Diterima adalah pembayaran yang masuk pada bulan tersebut.', 9);
@@ -4173,7 +4265,7 @@ const WSEC = {
     y = pdfPara(doc, y, `Selama ${x.label} firma menerima ${rpW(sum(x.paid, i => i.amount))}. Sejak awal bulan pemasukan mencapai ${rpW(x.revMonth)}, dan sejak awal tahun ${rpW(x.revYear)}.`);
     y = bTiles(doc, y, [['Minggu ini', rpS(sum(x.paid, i => i.amount)), x.paid.length + ' pembayaran', 'gold'], ['Bulan berjalan', rpS(x.revMonth), ymLabel(x.we.slice(0,7))], ['Tahun berjalan', rpS(x.revYear), 'Sejak 1 Januari ' + x.we.slice(0,4)]], 3);
     y = wSub(doc, y, 'Tren pemasukan 6 minggu terakhir');
-    const trend = [5,4,3,2,1,0].map(k => { const a = addDays(x.ws, -7*k), b = addDays(a, 6); return [fDate(a).replace(/ \d{4}$/, ''), sum(S.invoices.filter(i => i.status === 'Lunas' && i.paidOn && inRange(i.paidOn, a, b)), i => i.amount)]; });
+    const trend = [5,4,3,2,1,0].map(k => { const a = addDays(x.ws, -7*k), b = addDays(a, 6); return [fDate(a).replace(/ \d{4}$/, ''), sum(S.invoices.filter(i => i.status === 'Lunas' && !isNL(i) && i.paidOn && inRange(i.paidOn, a, b)), i => i.amount)]; });
     y = bChart(doc, y + 1, trend, v => v ? rpS(v).replace('Rp ', '') : '0');
     const tw = sum(trend.slice(0,5), t => t[1]) / 5; y = pdfPara(doc, y - 2, `Rata-rata pemasukan lima minggu sebelumnya ${rpW(Math.round(tw))} per minggu. Pemasukan minggu ini ${trend[5][1] >= tw ? 'berada di atas' : 'berada di bawah'} rata-rata tersebut (batang emas).`, 9);
     const byC = {}; x.paid.forEach(i => byC[i.clientId] = (byC[i.clientId] || 0) + i.amount);
@@ -4190,7 +4282,7 @@ const WSEC = {
     return x.paid.length ? tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue / jatuh tempo','Jumlah','Dibayar'], x.paid.map(i => [...invRow(i), fDate(i.paidOn)]), INVC) : y;
   },
   belum(doc, x, y){
-    y = pdfPara(doc, y, x.unpaid.length ? `Ada ${x.unpaid.length} invoice yang sudah dikirim tetapi belum dibayar, total ${rpW(sum(x.unpaid, i => i.amount))}.${x.overdue.length ? ` ${x.overdue.length} di antaranya sudah lewat jatuh tempo dan perlu ditagih ulang.` : ' Semuanya belum jatuh tempo.'}` : 'Semua invoice yang sudah dikirim telah dibayar.');
+    y = pdfPara(doc, y, x.unpaid.length ? `Ada ${x.unpaid.length} invoice yang sudah dikirim tetapi belum dibayar, total ${rpW(sum(x.unpaid, sisaOf))}.${x.overdue.length ? ` ${x.overdue.length} di antaranya sudah lewat jatuh tempo dan perlu ditagih ulang.` : ' Semuanya belum jatuh tempo.'}` : 'Semua invoice yang sudah dikirim telah dibayar.');
     if (x.unpaid.length) y = tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue / jatuh tempo','Jumlah','Keterangan'], x.unpaid.map(i => { const n = daysFrom(i.due); return [...invRow(i), n < 0 ? `Terlambat ${-n} hari` : n === 0 ? 'Jatuh tempo hari ini' : `${n} hari lagi`]; }), INVC);
     if (x.waiting.length) { y = wSub(doc, y, 'Belum dikirim ke klien (menunggu persetujuan atau draf)'); y = tbl(doc, y, ['No. invoice','Klien','Perkara / dasar','Issue / jatuh tempo','Jumlah','Status'], x.waiting.map(i => [...invRow(i), i.status]), INVC); }
     return y;
@@ -4255,7 +4347,7 @@ function buildWeeklyPDF(ids){
     y = bTiles(doc, y + 1, [
       ['Omzet minggu ini', rpS(sum(x.paid, i => i.amount)), `Bulan ini ${rpS(x.revMonth)}`, 'gold'],
       ['Invoice tertagih', rpS(sum(tw, i => i.amount)), `${tw.length} invoice minggu ini`],
-      ['Piutang klien', rpS(sum(pi, i => i.amount)), x.overdue.length ? `${x.overdue.length} lewat jatuh tempo` : `${pi.length} invoice, belum jatuh tempo`, x.overdue.length ? 'bad' : ''],
+      ['Piutang klien', rpS(sum(pi, sisaOf)), x.overdue.length ? `${x.overdue.length} lewat jatuh tempo` : `${pi.length} invoice, belum jatuh tempo`, x.overdue.length ? 'bad' : ''],
       ['Perkara berjalan', String(x.active.length), `${x.updated.length} diperbarui minggu ini`],
       ['Klien', String(S.clients.length), `${S.clients.filter(c => c.engagement === 'Retainer').length} retainer`],
       ['Calon klien', String(calonOf(x).length), 'Proposal dalam proses'],
@@ -4547,13 +4639,18 @@ function svcRow(sv){
 const picPeople = () => S.users.filter(u => u.active && u.role !== 'mp');
 const BASES = ['Retainer bulanan','Fee perkara','Success fee','Biaya lain-lain'];
 const retBasis = c => payTerm(c.retainer) ? 'Retainer termin' : 'Retainer bulanan';
-const nextInvNo = () => `INV/BHP/${T0.getFullYear()}/${pad(T0.getMonth()+1)}/${String(S.invSeq).padStart(4,'0')}`;
+function nextInvNo(kind, date){
+  const d = legValid(date || '') ? date : TODAY, yr = d.slice(0,4), ro = ROMAN[+d.slice(5,7) - 1];
+  const re = kind === 'nl' ? new RegExp('^' + yr + '\\/[IVX]+\\/(\\d+)$') : new RegExp('^(\\d+)\\/BHP\\/[IVX]+\\/' + yr + '$');
+  const n = Math.max(0, ...S.invoices.map(i => (String(i.no || '').trim().match(re) || [])[1]).filter(Boolean).map(Number));
+  return kind === 'nl' ? `${yr}/${ro}/${String(n + 1).padStart(3,'0')}` : `${String(n + 1).padStart(3,'0')}/BHP/${ro}/${yr}`;
+}
 let invCtx = {inv:null, preset:null};
 function invoiceForm(inv, preset){
   invCtx = {inv, preset:preset || null};
   const cid = inv ? inv.clientId : preset ? preset.clientId : S.clients[0].id;
   openModal(inv ? 'Ubah tagihan' : 'Buat tagihan', `<form class="form" data-form="saveInvoice" ${inv ? `data-id="${inv.id}"` : ''}>
-    <div class="form-row"><div class="field"><label for="inv-no">Nomor invoice</label><input id="inv-no" name="no" required class="mono" value="${esc(inv ? inv.no : nextInvNo())}"><span class="hint">Format firma: INV/BHP/tahun/bulan/urut</span></div>
+    <div class="form-row"><div class="field"><label for="inv-no">Nomor invoice</label><input id="inv-no" name="no" required class="mono" value="${esc(inv ? inv.no : nextInvNo())}" ${inv ? 'data-touched="1"' : ''}><span class="hint">Format firma: 001/BHP/bulan romawi/tahun (BHP-NL: tahun/bulan/001)</span></div>
     <div class="field"><label for="inv-client">Klien</label><select id="inv-client" name="clientId">${S.clients.map(c => `<option value="${c.id}" ${c.id === cid ? 'selected' : ''}>${esc(c.name)} · ${c.engagement}</option>`).join('')}</select></div></div>
     <div class="form-row"><div class="field"><label for="inv-basis">Dasar tagihan</label><select id="inv-basis" name="basis"></select></div>
     <div class="field"><label for="inv-matter">Perkara</label><select id="inv-matter" name="matterId"></select></div></div>
@@ -4561,10 +4658,27 @@ function invoiceForm(inv, preset){
     <div id="inv-info" class="note"></div>
     <div class="form-row"><div class="field"><label for="inv-issue">Tanggal issue invoice</label><input id="inv-issue" name="issued" type="date" required value="${inv ? inv.issued : TODAY}"></div>
     <div class="field"><label for="inv-due">Tanggal jatuh tempo</label><input id="inv-due" name="due" type="date" required value="${inv ? inv.due : addDays(TODAY, 30)}" ${inv ? 'data-touched="1"' : ''}><span class="hint" id="inv-term"></span></div></div>
-    <div class="field"><label for="inv-amount">Jumlah tagihan (Rp)</label><input id="inv-amount" name="amount" type="number" min="0" step="any" required value="${inv ? inv.amount : ''}"><span class="hint">Terisi otomatis dari dasar tagihan, boleh disesuaikan.</span></div>
+    <div class="form-row"><div class="field"><label for="inv-kind">Jenis invoice</label><select id="inv-kind" name="kind"><option value="bhp" ${inv && isNL(inv) ? '' : 'selected'}>BHP · jasa hukum</option><option value="nl" ${inv && isNL(inv) ? 'selected' : ''}>BHP-NL · numpang lewat (operasional / reimburse)</option></select></div>
+    <div class="field" id="inv-mode-f"><label for="inv-mode">Cara isi nilai</label><select id="inv-mode" name="mode"><option value="net" ${inv && inv.dpp && !inv.grossUp ? '' : 'selected'}>Gross-up (fee ÷ 0,98)</option><option value="dpp" ${inv && inv.dpp && !inv.grossUp ? 'selected' : ''}>DPP langsung</option></select></div></div>
+    <div class="form-row"><div class="field"><label for="inv-amount" id="inv-amount-l">Fee (Rp)</label><input id="inv-amount" name="amount" type="number" min="0" step="any" required value="${inv ? (inv.dpp ? (inv.grossUp ? inv.feeIn : inv.dpp) : inv.amount) : ''}"><span class="hint">Terisi otomatis dari dasar tagihan, boleh disesuaikan.</span></div>
+    <div class="field" id="inv-pph-f"><label class="check-line" style="margin-top:24px"><input type="checkbox" id="inv-pph" name="pph" value="1" ${inv ? (pphOf(inv) ? 'checked' : '') + ' data-touched="1"' : ''}><span>Dipotong PPh 23 (2% dari DPP)</span></label><span class="hint">Umumnya tidak dipotong untuk klien perorangan dan klien luar negeri.</span></div></div>
+    <div class="note" id="inv-calc"></div>
+    <div class="field"><label for="inv-desc">Uraian jasa</label><textarea id="inv-desc" name="desc" rows="2" placeholder="mis. Retainer legal services fee (tagihan kedua dari empat tagihan)">${esc(inv ? inv.desc || '' : '')}</textarea></div>
+    <div class="field"><label for="inv-note">Keterangan <span class="sub">(opsional)</span></label><input id="inv-note" name="note" placeholder="mis. menunggu konfirmasi klien" value="${esc(inv ? inv.note || '' : '')}"></div>
     ${inv ? '' : `<div class="field"><label for="inv-status">Setelah disimpan</label><select id="inv-status" name="status"><option value="Menunggu Persetujuan">Ajukan ke Managing Partner</option><option value="Draft">Simpan sebagai draf</option></select></div>`}
     ${foot(inv ? 'Simpan perubahan' : 'Simpan tagihan')}</form>`);
   invForm('init', inv);
+  invCalcUI('init');
+}
+function invCalcUI(changed){
+  const $ = id => document.getElementById(id); if (!$('inv-calc')) return;
+  const nl = $('inv-kind').value === 'nl', c = client($('inv-client').value);
+  if (!$('inv-pph').dataset.touched && (changed === 'init' || changed === 'inv-client' || changed === 'inv-kind')) $('inv-pph').checked = !nl && c.type !== 'Perorangan';
+  $('inv-mode-f').hidden = nl; $('inv-pph-f').hidden = nl;
+  const mode = nl ? 'dpp' : $('inv-mode').value; $('inv-amount-l').textContent = nl ? 'Jumlah (Rp)' : mode === 'dpp' ? 'DPP (Rp)' : 'Fee (Rp)';
+  const r = invCalc3(mode, $('inv-amount').value, !nl && $('inv-pph').checked);
+  $('inv-calc').innerHTML = nl ? `Invoice numpang lewat tidak dipotong PPh dan tidak dihitung sebagai omzet. <b>Total invoice ${rp(r.total)}</b>` : `DPP invoice <b class="num">${rp(r.dpp)}</b> · Pot. PPh 23 <b class="num">${rp(r.pph)}</b> · <b>Total invoice <span class="num">${rp(r.total)}</span></b>`;
+  const no = $('inv-no'); if (!no.dataset.touched && ['init','inv-kind','inv-issue'].includes(changed) && !invCtx.inv) no.value = nextInvNo(nl ? 'nl' : 'bhp', $('inv-issue').value);
 }
 function invForm(changed){
   const $ = id => document.getElementById(id); const inv = invCtx.inv, pre = invCtx.preset;
@@ -4658,13 +4772,16 @@ document.addEventListener('change', e => { const el = e.target; const r = el.clo
 /* ---- Tandai pembayaran fee sudah dibayar ---- */
 function payForm(d){
   let inv = null, term = null, m = null, c = null, label = '', amount = 0;
-  if (d.inv) { inv = S.invoices.find(x => x.id === d.inv); c = client(inv.clientId); amount = inv.amount;
+  if (d.inv) { inv = S.invoices.find(x => x.id === d.inv); c = client(inv.clientId); amount = sisaOf(inv) || inv.amount;
     label = `${invNoTxt(inv)} · ${c.name}${inv.matterId ? ' · ' + (matter(inv.matterId)?.title || '') : ''}`; }
   else if (d.m) { m = matter(d.m); term = m.fee.terms.find(t => t.id === d.t); c = client(m.clientId); amount = term.amount; label = `${m.title} · ${termLabel(m, term)}`; }
   else { c = client(d.c); term = (c.retainer.terms || []).find(t => t.id === d.t); amount = term.amount; label = `${c.name} · Retainer ${term.name}`; }
   const minD = inv ? inv.issued : '';
-  openModal('Tandai fee sudah dibayar', `<form class="form" data-form="savePay" data-inv="${inv ? inv.id : ''}" data-m="${m ? m.id : ''}" data-c="${!m && !inv ? c.id : ''}" data-t="${term ? term.id : ''}">
-    <div class="note"><b>${esc(label)}</b><br>Jumlah: <b class="num">${rp(amount)}</b>${inv ? ` · jatuh tempo ${fDate(inv.due)}` : ''}</div>
+  const prevPays = inv ? inv.pays || [] : [];
+  openModal(inv ? 'Catat pembayaran' : 'Tandai fee sudah dibayar', `<form class="form" data-form="savePay" data-inv="${inv ? inv.id : ''}" data-m="${m ? m.id : ''}" data-c="${!m && !inv ? c.id : ''}" data-t="${term ? term.id : ''}">
+    <div class="note"><b>${esc(label)}</b><br>${inv ? `Total invoice <b class="num">${rp(inv.amount)}</b>${inv.dpp ? ` (DPP ${rp(inv.dpp)}, PPh 23 ${rp(pphOf(inv))})` : ''}${prevPays.length ? ` · sudah dibayar <b class="num">${rp(payTotal(inv))}</b> · sisa <b class="num">${rp(sisaOf(inv))}</b>` : ''} · jatuh tempo ${fDate(inv.due)}` : `Jumlah: <b class="num">${rp(amount)}</b>`}</div>
+    ${prevPays.length ? `<div class="field"><span class="lbl">Pembayaran sebelumnya</span><div class="list">${prevPays.map(p => `<div class="li"><div class="li-main"><div class="li-title num">${rp(p.amount)}</div><div class="li-sub">${fDate(p.date)}${p.note ? ' · ' + esc(p.note) : ''}</div></div>${me.role === 'ma' ? btn(ic('trash') + 'Hapus', 'payDel', {inv:inv.id, p:p.id}) : ''}</div>`).join('')}</div></div>` : ''}
+    ${inv ? `<div class="field"><span class="lbl">Jenis pembayaran</span><div style="display:flex;gap:16px;flex-wrap:wrap"><label class="check-line"><input type="radio" name="ptype" value="full" checked><span>Pelunasan</span></label><label class="check-line"><input type="radio" name="ptype" value="part"><span>Pembayaran sebagian (cicilan)</span></label></div><span class="hint">Pelunasan menutup tagihan; bila jumlahnya kurang dari sisa, selisihnya dicatat sebagai potongan. Pembayaran sebagian mengurangi sisa piutang.</span></div>` : ''}
     ${inv ? '' : `<div class="note">Termin ini belum punya invoice di sistem. Saat disimpan, pembayarannya otomatis dicatat <b>Lunas</b>. Nomor invoice boleh diisi sekarang atau nanti.</div>
     <div class="field"><label for="pay-no">Nomor invoice <span class="sub">(opsional)</span></label><input id="pay-no" name="no" class="mono" placeholder="mis. ${esc(nextInvNo())}"><span class="hint">Boleh dikosongkan dan diisi kemudian lewat tombol Ubah.</span></div>`}
     <div class="form-row"><div class="field"><label for="pay-date">Tanggal dibayar</label><input id="pay-date" name="paidOn" type="date" required value="${TODAY}" max="${TODAY}" ${minD ? `min="${minD}"` : ''}></div>
@@ -5012,6 +5129,10 @@ const FORMS = {
   repGo(d, f){ REP.lang = d.lang === 'en' ? 'en' : 'id'; REP.aud = d.aud === 'client' ? 'client' : 'mp'; try { localStorage.setItem('bhp-rep-opts', JSON.stringify(REP)); } catch (e) {}
     const o = {lang:REP.lang, aud:REP.aud}; closeModal();
     if (f.dataset.kind === 'matter') downloadMatterReport(f.dataset.id, o); else downloadQuota(f.dataset.c, f.dataset.ym, f.dataset.c && f.dataset.c !== 'all' ? o : {lang:o.lang, aud:'mp'}); },
+  invCancelOk(d, f){ const i = S.invoices.find(x => x.id === f.dataset.id);
+    Object.assign(i, {prevStatus:i.status, status:'Batal', cancelReason:(d.reason || '').trim(), cancelledOn:TODAY});
+    logAct(`membatalkan invoice ${invNoTxt(i)} (${client(i.clientId).name})`, {view:'billing', kind:'invoice'}); done('Invoice dibatalkan'); },
+  rekapGo(d){ closeModal(); rekapXlsx(d.year); },
   savePay(d, f){
     const pd = d.paidOn; const amt = Math.round(parseFloat(d.amount)); const note = (d.note || '').trim();
     if (!pd || pd > TODAY) { toast('Isi tanggal dibayar (tidak boleh setelah hari ini).'); return; }
@@ -5019,8 +5140,14 @@ const FORMS = {
     let inv;
     if (f.dataset.inv) { inv = S.invoices.find(x => x.id === f.dataset.inv);
       if (pd < inv.issued) { toast('Tanggal dibayar tidak boleh sebelum tanggal issue invoice.'); return; }
-      if (amt !== inv.amount) inv.billedAmount = inv.billedAmount || inv.amount;
-      Object.assign(inv, {status:'Lunas', paidOn:pd, amount:amt, payNote:note, paidBy:me.id});
+      const prev = payTotal(inv);
+      if (d.ptype === 'part' && prev + amt < inv.amount) {
+        (inv.pays = inv.pays || []).push({id:uid('p'), date:pd, amount:amt, note, by:me.id});
+        logAct(`mencatat pembayaran sebagian ${invNoTxt(inv)} (${client(inv.clientId).name}) ${rpS(amt)} pada ${fDate(pd)}`, {view:'billing', kind:'invoice', m:inv.matterId || undefined});
+        done(`Pembayaran sebagian dicatat. Sisa piutang ${rp(inv.amount - prev - amt)}`); return; }
+      const total = prev + amt;
+      if (total !== inv.amount) inv.billedAmount = inv.billedAmount || inv.amount;
+      Object.assign(inv, {status:'Lunas', paidOn:pd, amount:total, payNote:note, paidBy:me.id});
     } else {
       const no = (d.no || '').trim();
       if (no && S.invoices.some(i => (i.no || '').toLowerCase() === no.toLowerCase())) { toast(`Nomor invoice ${no} sudah dipakai.`); return; }
@@ -5062,19 +5189,20 @@ const FORMS = {
     if (S.invoices.some(i => (i.no || '').toLowerCase() === no.toLowerCase() && i.id !== id)) { toast(`Nomor invoice ${no} sudah dipakai.`); return; }
     if (!d.issued || !d.due) { toast('Isi tanggal issue dan jatuh tempo.'); return; }
     if (d.due < d.issued) { toast('Tanggal jatuh tempo tidak boleh sebelum tanggal issue.'); return; }
-    const amt = Math.round(parseFloat(d.amount));
+    const nl = d.kind === 'nl', calc = invCalc3(nl ? 'dpp' : d.mode, d.amount, !nl && !!d.pph); const amt = calc.total;
     if (!(amt > 0)) { toast('Jumlah tagihan harus lebih dari 0.'); return; }
+    const extra = {kind:nl ? 'nl' : 'bhp', dpp:calc.dpp, pph:calc.pph, grossUp:!nl && d.mode !== 'dpp', feeIn:Math.round(+d.amount), desc:(d.desc || '').trim(), note:(d.note || '').trim()};
     if ((d.basis === 'Fee perkara' || d.basis === 'Success fee') && !d.matterId) { toast('Pilih perkara untuk tagihan ' + d.basis.toLowerCase() + '.'); return; }
     const termId = d.basis === 'Fee perkara' || d.basis === 'Retainer termin' ? (d.termId || '') : '';
     if (termId && S.invoices.some(i => i.termId === termId && i.id !== id)) { toast('Termin ini sudah memiliki tagihan.'); return; }
     const c = client(d.clientId);
     if (id) {
       const inv = S.invoices.find(i => i.id === id);
-      Object.assign(inv, {no, clientId:d.clientId, matterId:d.matterId, basis:d.basis, termId, issued:d.issued, due:d.due, amount:amt});
+      Object.assign(inv, {no, clientId:d.clientId, matterId:d.matterId, basis:d.basis, termId, issued:d.issued, due:d.due, amount:amt, ...extra});
       logAct(`mengubah tagihan ${no} (${c.name})`); done('Tagihan diperbarui'); return;
     }
     if (no === nextInvNo()) S.invSeq++;
-    S.invoices.push({id:uid('i'), no, clientId:d.clientId, matterId:d.matterId, basis:d.basis, termId, issued:d.issued, due:d.due, amount:amt, status:d.status});
+    S.invoices.push({id:uid('i'), no, clientId:d.clientId, matterId:d.matterId, basis:d.basis, termId, issued:d.issued, due:d.due, amount:amt, status:d.status, ...extra});
     logAct(`membuat tagihan ${no} senilai ${rpS(amt)} untuk ${c.name}`, {view:'billing', kind:'invoice', to:d.status === 'Menunggu Persetujuan' ? S.users.filter(u => u.active && u.role === 'mp').map(u => u.id) : [], msg:`meminta persetujuan tagihan ${no} (${c.name}, ${rpS(amt)})`});
     done(d.status === 'Draft' ? 'Tagihan disimpan sebagai draf' : 'Tagihan diajukan ke Managing Partner');
   },
@@ -5346,6 +5474,15 @@ const ACTS = {
   xiTemplate(){ xiTemplate(); },
   xiImport(){ xiRun(); },
   payMark(d){ payForm(d); },
+  payDel(d){ const i = S.invoices.find(x => x.id === d.inv); const p = (i.pays || []).find(x => x.id === d.p); if (!p) return;
+    i.pays = i.pays.filter(x => x.id !== d.p); logAct(`menghapus catatan pembayaran ${rpS(p.amount)} pada ${invNoTxt(i)}`, {view:'billing', kind:'invoice'}); save(); payForm({inv:i.id}); toast('Catatan pembayaran dihapus'); },
+  invCancel(d){ const i = S.invoices.find(x => x.id === d.id);
+    openModal('Batalkan invoice', `<form class="form" data-form="invCancelOk" data-id="${i.id}"><div class="note"><b>${esc(invNoTxt(i))}</b> · ${esc(client(i.clientId).name)} · ${rp(i.amount)}</div>
+      <p class="sub">Invoice yang dibatalkan tetap tercatat dengan status <b>Batal</b>, tidak dihitung sebagai tagihan maupun piutang, dan bisa diaktifkan kembali.</p>
+      <div class="field"><label for="ic-r">Alasan pembatalan <span class="sub">(opsional)</span></label><input id="ic-r" name="reason" placeholder="mis. diganti invoice baru, klien membatalkan pekerjaan"></div>${foot('Batalkan invoice')}</form>`); },
+  invRestore(d){ const i = S.invoices.find(x => x.id === d.id); if (i.termId && S.invoices.some(x => x.id !== i.id && x.termId === i.termId && x.status !== 'Batal')) { toast('Termin invoice ini sudah ditagih dengan invoice lain.'); return; }
+    i.status = i.prevStatus || 'Terkirim'; delete i.prevStatus; delete i.cancelReason; delete i.cancelledOn; logAct(`mengaktifkan kembali invoice ${invNoTxt(i)}`, {view:'billing', kind:'invoice'}); save(); render(); toast('Invoice diaktifkan kembali'); },
+  rekapOpen(){ rekapForm(); },
   invDel(d){ const i = S.invoices.find(x => x.id === d.id); const c = client(i.clientId);
     const real = !i.legacy && ['Terkirim','Lunas'].includes(i.status);
     openModal('Hapus tagihan?', `<form class="form" data-form="invDelOk" data-id="${i.id}">
@@ -5397,7 +5534,9 @@ document.addEventListener('change', e => {
 document.addEventListener('input', e => {
   const el = e.target;
   if (el.id === 'inv-due') el.dataset.touched = '1';
-  if (['inv-client','inv-basis','inv-matter','inv-termin','inv-issue','inv-due'].includes(el.id)) { invForm(el.id); return; }
+  if (el.id === 'inv-no' || el.id === 'inv-pph') el.dataset.touched = '1';
+  if (['inv-client','inv-basis','inv-matter','inv-termin','inv-issue','inv-due'].includes(el.id)) { invForm(el.id); invCalcUI(el.id); return; }
+  if (['inv-kind','inv-mode','inv-amount','inv-pph'].includes(el.id)) { invCalcUI(el.id); return; }
   if (el.id === 'fe-total' || el.id === 'fe-scheme' || (el.classList && el.classList.contains('fe-p'))) { if (el.id === 'fe-scheme') document.getElementById('fe-terms').hidden = el.value !== 'Bertahap'; feeSum(); return; }
   if (el.id === 'nc-noq') { document.getElementById('nc-svc').hidden = el.checked; return; }
   if (el.name === 'pay' && el.type === 'radio') { const t = el.value === 'Termin'; document.getElementById('rp-terms').hidden = !t; document.getElementById('rp-fee-f').hidden = t; return; }
